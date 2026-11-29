@@ -21,6 +21,9 @@ The version is the single source of truth in `annuli/__init__.py`.
 
 ### Added
 
+- `annuli mv <old> <new>` moves a project's export folder (including its
+  `<old>--claude-worktrees-*` variants) to the new key and reindexes; `annuli reindex`
+  now warns about export folders whose recorded source path no longer exists (#66).
 - `openai-compatible` LLM provider (`LORE_LLM_BASE_URL`, `LORE_LLM_MODEL`, `LORE_LLM_API_KEY`, `LORE_LLM_API_KEY_ENV`) for Ollama `/v1`, llama.cpp, LM Studio, and hosted OpenAI-compatible endpoints.
 - `claude-cli`, `codex-cli`, and `gemini-cli` added to `lore summarize` provider choices (cloud opt-in required).
 
