@@ -33,6 +33,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -62,6 +63,7 @@ from annuli.utils.paths import (
     annuli_home,
     get_current_project,
     make_thread_id,
+    project_to_dirname,
     restrict_file,
     secure_dir,
 )
@@ -880,6 +882,7 @@ def cmd_reindex(args):
     all_sessions = []
     export_paths = {}
     projects_dir = output_dir / "projects"
+    key_projects: dict[str, set[str]] = {}
 
     # Build export_path map from .md headers (fast, no extractor needed)
     print("Scanning exported .md files...")
@@ -892,9 +895,22 @@ def cmd_reindex(args):
             m = _re.search(r"session_id:\s*(\S+)", header)
             if m:
                 export_paths[m.group(1)] = md_file
+            project = _re.search(r"^project:\s*(.+?)\s*$", header, _re.MULTILINE)
+            relative = md_file.relative_to(projects_dir)
+            if project and len(relative.parts) > 1:
+                key_projects.setdefault(relative.parts[0], set()).add(project.group(1))
         except OSError:
             pass
     print(f"  Found {len(export_paths)} exported sessions on disk")
+
+    # A project that moved on disk leaves its old export folder behind: the
+    # folder key no longer maps to anything a source can extract (#66).
+    for key, paths in sorted(key_projects.items()):
+        if all(not Path(p).expanduser().exists() for p in paths):
+            print(
+                f"Warning: projects/{key}: source path no longer exists ({sorted(paths)[0]})",
+                file=sys.stderr,
+            )
 
     # Extract sessions from all tools (uses cache, fast for already-seen)
     for tool_name in all_tools:
@@ -920,6 +936,55 @@ def cmd_reindex(args):
     IndexBuilder(output_dir).build_index(all_sessions, export_paths)
     print(f"Done. Index: {output_dir / 'index.json'}")
     print(f"SQLite: {output_dir / 'index.sqlite'}")
+
+
+def _project_export_key(value: str, projects_dir: Path) -> str:
+    """Export-folder key for a project path, or the name itself if it is an existing key."""
+    if value not in (".", "..") and "/" not in value and (projects_dir / value).is_dir():
+        return value
+    return project_to_dirname(value)
+
+
+def _project_export_variants(projects_dir: Path, key: str) -> list[Path]:
+    """``projects/<key>`` plus Claude Code worktree exports named ``<key>--claude-worktrees-*``."""
+    if not projects_dir.is_dir():
+        return []
+    return sorted(
+        path
+        for path in projects_dir.iterdir()
+        if path.is_dir() and (path.name == key or path.name.startswith(f"{key}--claude-worktrees-"))
+    )
+
+
+def cmd_mv(args):
+    """Move a project's export folders after its source path changed, then reindex."""
+    output_dir = Path(args.output_dir).expanduser()
+    projects_dir = output_dir / "projects"
+    old_key = _project_export_key(args.old_project, projects_dir)
+    new_key = _project_export_key(args.new_project, projects_dir)
+    sources = _project_export_variants(projects_dir, old_key)
+    if not sources:
+        print(
+            f"Error: no export folder for {old_key!r} under {projects_dir}. Nothing was moved.",
+            file=sys.stderr,
+        )
+        return 1
+    if old_key == new_key:
+        print(f"Project key unchanged ({old_key!r}); nothing to move.")
+        return cmd_reindex(args)
+
+    moves = []
+    for source in sources:
+        destination = projects_dir / f"{new_key}{source.name[len(old_key) :]}"
+        if destination.exists():
+            print(f"Error: {destination} already exists. Nothing was moved.", file=sys.stderr)
+            return 1
+        moves.append((source, destination))
+    for source, destination in moves:
+        shutil.move(str(source), str(destination))
+        print(f"Moved {source.name} -> {destination.name}")
+    print(f"Moved {len(moves)} export folder(s) to {new_key!r}; reindexing...")
+    return cmd_reindex(args)
 
 
 def _cloud_optin_error(args) -> int | None:
@@ -3003,6 +3068,7 @@ COMMANDS = {
     "run": cmd_run,
     "generate-titles": cmd_generate_titles,
     "reindex": cmd_reindex,
+    "mv": cmd_mv,
     "embed-messages": cmd_embed_messages,
     "message-fts": cmd_message_fts,
     "analyze": cmd_analyze,
@@ -3514,6 +3580,13 @@ Examples:
         "reindex",
         help="Rebuild index from all sources on disk (fixes missing sessions after sync)",
     )
+
+    mv_parser = subparsers.add_parser(
+        "mv",
+        help="Move a project's export folders to its new path and reindex",
+    )
+    mv_parser.add_argument("old_project", help="Old project path (or existing export folder key)")
+    mv_parser.add_argument("new_project", help="New project path")
 
     embed_parser = subparsers.add_parser(
         "embed-messages",

@@ -19,13 +19,13 @@ Output of `.venv/bin/python annuli_cli.py --help`:
 
 ```text
 usage: annuli [-h] [-v] [--version] [--output-dir OUTPUT_DIR]
-            {list,export,export-html,search,stats,digest,memory,watch,check,sources,jobs,threads,rules,metrics,prune,backup,restore,bundle,sync,run,generate-titles,reindex,embed-messages,analyze,knowledge,improve,summarize,library,format,worker}
+            {list,export,export-html,search,stats,digest,memory,watch,check,sources,jobs,threads,rules,metrics,prune,backup,restore,bundle,sync,run,generate-titles,reindex,mv,embed-messages,analyze,knowledge,improve,summarize,library,format,worker}
             ...
 
 Annuli — local-first archive and shared agent memory for your AI coding sessions
 
 positional arguments:
-  {list,export,export-html,search,stats,digest,memory,watch,check,sources,jobs,threads,rules,metrics,prune,backup,restore,bundle,sync,run,generate-titles,reindex,embed-messages,analyze,knowledge,improve,summarize,library,format,worker}
+  {list,export,export-html,search,stats,digest,memory,watch,check,sources,jobs,threads,rules,metrics,prune,backup,restore,bundle,sync,run,generate-titles,reindex,mv,embed-messages,analyze,knowledge,improve,summarize,library,format,worker}
                         Commands
     list                List all sessions
     export              Export sessions to Markdown
@@ -53,6 +53,8 @@ positional arguments:
     generate-titles     Generate readable titles for sessions
     reindex             Rebuild index from all sources on disk (fixes missing
                         sessions after sync)
+    mv                  Move a project's export folders to its new path and
+                        reindex
     embed-messages      Populate optional per-message embedding vectors for
                         message search
     analyze             Generate AI-powered statistics and insights
@@ -970,11 +972,36 @@ Rebuild the index from every source on disk, which fixes sessions missing after 
 
 Writes: `index.json` and the SQLite index under the output directory.
 
+Reindexing also warns (on stderr, without failing) about export folders whose
+recorded source path no longer exists — the leftovers of a project that was
+moved or deleted. Use `annuli mv` to rename those folders.
+
 ```text
 usage: annuli reindex [-h]
 
 options:
   -h, --help  show this help message and exit
+```
+
+## mv
+
+Move a project's export folders after the repository moved on disk, then
+reindex. Both arguments accept the project path; `old_project` also accepts an
+existing export folder key (the directory name under `projects/`). All
+`<old>--claude-worktrees-*` variants move too.
+
+Exits 1 without touching anything when the old key has no export folder, when
+the new key already exists, or when nothing could be moved.
+
+```text
+usage: annuli mv [-h] old_project new_project
+
+positional arguments:
+  old_project  Old project path (or existing export folder key)
+  new_project  New project path
+
+options:
+  -h, --help   show this help message and exit
 ```
 
 ## embed-messages
