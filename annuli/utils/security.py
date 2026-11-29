@@ -213,6 +213,7 @@ def validate_tool_name(tool: str) -> bool:
         "cursor",
         "gemini-cli",
         "warp",
+        "kimi",  # legacy: rows ingested before the extractor was removed
         "codex",
         "vscode-copilot",
         "visual-studio-copilot",
@@ -228,7 +229,6 @@ def validate_tool_name(tool: str) -> bool:
         "kilo-code",
         "goose",
         "crush",
-        "kimi",
         "qwen",
         "zed",
         "factory-droid",

@@ -5,6 +5,7 @@ CANONICAL_TOOLS = {
     "gemini-cli",
     "codex",
     "warp",  # legacy: rows ingested before the extractor was removed
+    "kimi",  # legacy: rows ingested before the extractor was removed
     "cursor",
     "vscode-copilot",
     "visual-studio-copilot",
@@ -20,7 +21,6 @@ CANONICAL_TOOLS = {
     "kilo-code",
     "goose",
     "crush",
-    "kimi",
     "qwen",
     "zed",
     "factory-droid",
@@ -65,9 +65,6 @@ TOOL_ALIASES = {
     "block-goose": "goose",
     "crush": "crush",
     "charm-crush": "crush",
-    "kimi": "kimi",
-    "kimi-cli": "kimi",
-    "kimi-code": "kimi",
     "qwen": "qwen",
     "qwen-code": "qwen",
     "qwen-cli": "qwen",

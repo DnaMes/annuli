@@ -52,7 +52,6 @@ JSON and JSONL sources are opened using standard Python read-only file streams. 
 | `kilo-code` | `~/.config/<Editor>/User/globalStorage/kilocode.kilo-code/tasks/*/api_conversation_history.json` |
 | `goose` | Scratch copy of `~/.local/share/goose/sessions/sessions.db`, `~/.config/goose/sessions/sessions.db`, `$XDG_DATA_HOME/goose/sessions/sessions.db`, `~/.local/share/Block/goose/data/sessions/sessions.db` |
 | `crush` | `~/.local/share/crush/projects.json` -> `<project>/.crush/crush.db` (scratch copy) |
-| `kimi` | `~/.kimi/kimi.json`, `~/.kimi/sessions/<md5>/<session_id>/context.jsonl` |
 | `qwen` | `~/.qwen/projects/<slug>/chats/<session-id>.jsonl`, `~/.qwen/tmp/<project-id>/chats/<session-id>.jsonl` |
 | `zed` | Scratch copy of `~/.local/share/zed/threads/threads.db`, `$XDG_DATA_HOME/zed/threads/threads.db` (zstd decompression requires optional `zstandard`) |
 | `factory-droid` | `~/.factory/sessions/<project-slug>/<session-uuid>.jsonl` and `<session-uuid>.settings.json` |

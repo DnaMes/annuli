@@ -92,7 +92,7 @@ class Tool(Enum):
     KILO_CODE = "kilo-code"
     GOOSE = "goose"
     CRUSH = "crush"
-    KIMI = "kimi"
+    KIMI = "kimi"  # legacy: no extractor; keeps already-ingested rows loadable
     QWEN = "qwen"
     ZED = "zed"
     FACTORY_DROID = "factory-droid"

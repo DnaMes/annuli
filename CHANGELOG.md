@@ -5,6 +5,10 @@ The version is the single source of truth in `annuli/__init__.py`.
 
 ## [Unreleased]
 
+### Removed
+
+- Removed: Kimi Code session extractor; the subscription was cancelled 2026-11-29; sessions already in the database stay readable.
+
 ### Changed
 
 - **Renamed from Lore to Annuli** to stop name collisions with other "Lore" products in the same niche.

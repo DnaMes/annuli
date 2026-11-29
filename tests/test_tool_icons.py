@@ -113,6 +113,45 @@ def test_dashboard_renders_svg_for_claude_and_letter_for_aider(client):
     assert "/static/icons/aider.svg" not in html
 
 
+def test_legacy_kimi_rows_render_with_generic_fallback(client):
+    # Kimi lost its extractor and icon; stored tool="kimi" rows must still load and render.
+    assert get_style("kimi") == {"color": "#A1A1AA", "icon": "🤖", "name": "kimi"}
+    assert Tool("kimi") is Tool.KIMI
+    payload = {
+        "sessions": [
+            {
+                "id": "s-kimi",
+                "tool": "kimi",
+                "title": "Legacy Kimi session",
+                "display_title": "Legacy Kimi session",
+                "created": "2026-04-01T09:00:00",
+                "updated": "2026-04-01T09:05:00",
+                "project": "/repo/demo",
+                "messages": 2,
+                "prompts": 1,
+                "tokens": 100,
+                "export_path": None,
+            },
+        ],
+        "stats": {
+            "total_sessions": 1,
+            "total_messages": 2,
+            "by_tool": {"kimi": 1},
+            "by_project": {"/repo/demo": 1},
+        },
+        "generated_at": "2026-04-01T00:00:00Z",
+    }
+    with (
+        patch.object(web, "load_index", return_value=payload),
+        patch.object(web, "load_deleted_session_ids", return_value=set()),
+    ):
+        resp = client.get("/")
+    assert resp.status_code == 200
+    html = resp.get_data(as_text=True)
+    assert "Legacy Kimi session" in html
+    assert "kimi.svg" not in html
+
+
 def test_static_icon_route_and_csp(client):
     icon_resp = client.get("/static/icons/claudecode.svg")
     assert icon_resp.status_code == 200

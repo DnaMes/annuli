@@ -104,7 +104,6 @@ Details: [docs/INSTALL.md](docs/INSTALL.md) (Platforms and verification).
 | `kilo-code` | VS Code `globalStorage/kilocode.kilo-code/tasks/` | Fixture-only coverage |
 | `goose` | Scratch copy of `~/.local/share/goose/sessions/sessions.db` and alternate roots | Fixture-only coverage |
 | `crush` | `~/.local/share/crush/projects.json` pointing at `<project>/.crush/crush.db`, scratch copy | Fixture-only coverage |
-| `kimi` | `~/.kimi/kimi.json`, `~/.kimi/sessions/<md5>/<session_id>/context.jsonl` | Fixture-only coverage |
 | `qwen` | `~/.qwen/projects/<slug>/chats/*.jsonl`, `~/.qwen/tmp/` | Fixture-only coverage |
 | `zed` | Scratch copy of `~/.local/share/zed/threads/threads.db` | Reads its own store; fixture-only; zstd needs `zstandard` |
 | `factory-droid` | `~/.factory/sessions/<project-slug>/<session-uuid>.jsonl` | Fixture-only coverage |

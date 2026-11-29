@@ -14,7 +14,6 @@ from .factory_droid import FactoryDroidExtractor
 from .gemini import GeminiCLIExtractor
 from .goose import GooseExtractor
 from .hermes import HermesExtractor
-from .kimi import KimiExtractor
 from .opencode import OpenCodeExtractor
 from .pi import PiExtractor
 from .qwen import QwenExtractor
@@ -43,7 +42,6 @@ def get_all_extractors() -> List[BaseExtractor]:
         KiloCodeExtractor(),
         GooseExtractor(),
         CrushExtractor(),
-        KimiExtractor(),
         QwenExtractor(),
         ZedExtractor(),
         FactoryDroidExtractor(),

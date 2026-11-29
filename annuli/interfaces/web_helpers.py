@@ -48,7 +48,6 @@ TOOL_STYLES = {
     "kilo-code": {"color": "#10B981", "icon": "Kc", "name": "Kilo Code", "icon_file": "kilocode"},
     "goose": {"color": "#EAB308", "icon": "Go", "name": "Goose", "icon_file": "goose"},
     "crush": {"color": "#F472B6", "icon": "Cr", "name": "Crush"},
-    "kimi": {"color": "#38BDF8", "icon": "Ki", "name": "Kimi", "icon_file": "kimi"},
     "qwen": {"color": "#A78BFA", "icon": "Qw", "name": "Qwen Code", "icon_file": "qwen"},
     "zed": {"color": "#84CC16", "icon": "Zd", "name": "Zed"},
     "factory-droid": {"color": "#EF4444", "icon": "Fd", "name": "Factory Droid"},

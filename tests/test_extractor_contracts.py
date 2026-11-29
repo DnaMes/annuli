@@ -24,7 +24,6 @@ from annuli.extractors.factory_droid import FactoryDroidExtractor
 from annuli.extractors.gemini import GeminiCLIExtractor
 from annuli.extractors.goose import GooseExtractor
 from annuli.extractors.hermes import HermesExtractor
-from annuli.extractors.kimi import KimiExtractor
 from annuli.extractors.opencode import OpenCodeExtractor
 from annuli.extractors.pi import PiExtractor
 from annuli.extractors.qwen import QwenExtractor
@@ -50,7 +49,6 @@ ALL_EXTRACTOR_CLASSES = [
     KiloCodeExtractor,
     GooseExtractor,
     CrushExtractor,
-    KimiExtractor,
     QwenExtractor,
     ZedExtractor,
     FactoryDroidExtractor,
@@ -216,8 +214,8 @@ def test_all_tool_enum_values_have_at_least_one_extractor():
     for cls in ALL_EXTRACTOR_CLASSES:
         claimed_tools.add(cls().tool)
 
-    # WARP is a legacy value kept only so already-ingested rows still load.
-    uncovered = set(Tool) - claimed_tools - {Tool.WARP}
+    # WARP and KIMI are legacy values kept only so already-ingested rows still load.
+    uncovered = set(Tool) - claimed_tools - {Tool.WARP, Tool.KIMI}
     assert not uncovered, (
         f"The following Tool enum values have no extractor: {[t.value for t in uncovered]}"
     )

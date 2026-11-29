@@ -25,7 +25,7 @@ The product is called Annuli; the Python import package is `annuli`.
 The read location of every tool is listed in `./PRIVACY.md`. The extractors differ in how well they are backed:
 
 - Antigravity support is experimental; its on-disk layout differs between releases.
-- Built from the documented upstream schema and exercised against fixtures only, not verified on real machine data: Cline, Roo Code, Kilo Code, Goose, Crush, Kimi, Qwen Code, Zed, Factory Droid.
+- Built from the documented upstream schema and exercised against fixtures only, not verified on real machine data: Cline, Roo Code, Kilo Code, Goose, Crush, Qwen Code, Zed, Factory Droid.
 - Every other tool in that table is read without such a caveat.
 
 For a fixture-only extractor, upstream format drift shows up as unrecognised records rather than as a hard error. `annuli check --deep` reports exactly that.
@@ -85,7 +85,7 @@ The context block holds the last 15 messages of the project's recorded sessions,
 
 `annuli memory context --project <path> --budget 2000` renders the block an agent should read at session start; `./MEMORY.md` documents the ranking and the output formats. The wiring is per client: call that command from your own session-start hook and hand its stdout to the agent.
 
-Earlier notes referred to the Claude Code and Kimi memory-recall hooks and to `ANNULI_RECALL` and `ANNULI_RECALL_BUDGET`. The Claude Code and Kimi memory-recall hooks are maintained in the ai-stack repository, not in this package. Those two variables do not exist in this repository, so do not rely on them. The budget lives in `--budget` (default 2000, a token estimate computed as characters divided by 4). Set `ANNULI_DEBUG=1` to print memory-context build failures to stderr.
+Earlier notes referred to the Claude Code memory-recall hook and to `ANNULI_RECALL` and `ANNULI_RECALL_BUDGET`. The Claude Code memory-recall hook is maintained in the ai-stack repository, not in this package. Those two variables do not exist in this repository, so do not rely on them. The budget lives in `--budget` (default 2000, a token estimate computed as characters divided by 4). Set `ANNULI_DEBUG=1` to print memory-context build failures to stderr.
 
 ## Restoring a rejected memory through the Python API
 
