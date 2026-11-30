@@ -13,16 +13,16 @@ directory and service (for a checkout in `annuli/`: `annuli-app`). The container
 
 ```bash
 docker compose build app       # build the image
-docker compose up -d           # start; recreates the container, keeps the annuli-data volume
+docker compose up -d           # start; recreates the container, keeps the lore-data volume
 docker compose stop app        # stop
-docker compose down            # stop and remove the container; annuli-data volume stays
+docker compose down            # stop and remove the container; lore-data volume stays
 docker compose ps              # status; "(healthy)" once the health check passes
 docker compose logs -f app     # follow logs
 docker exec annuli-app ...       # run a command inside the container (name from compose)
 ```
 
 `docker compose start app` restarts a stopped container; `docker compose down -v` also
-deletes the `annuli-data` volume and all data with it.
+deletes the `lore-data` volume and all data with it.
 
 ## Health checks
 
@@ -31,7 +31,7 @@ deletes the `annuli-data` volume and all data with it.
 
 ## Rebuilding after an update
 
-The named volume `annuli-data` (mounted at `/home/ai/.annuli`; holds the SQLite store,
+The named volume `lore-data` (mounted at `/home/ai/.annuli`; holds the SQLite store,
 exports, memory and caches) survives a rebuild: `up -d` recreates the container, not
 the volume. Annuli applies its own migrations when the store opens.
 

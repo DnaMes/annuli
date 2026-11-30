@@ -52,12 +52,12 @@ The first build downloads the embedding model (see [Build](#build)).
 
 ## Data directory and permissions
 
-By default the data lives in the named volume `annuli-data`, mounted at
+By default the data lives in the named volume `lore-data`, mounted at
 `/home/ai/.annuli`. It holds the SQLite store, exports, memory and caches.
 
 Compose prefixes the volume name with the project name, which defaults to the
 checkout directory name: for a checkout in a directory called `annuli` the volume is
-`annuli_annuli-data`. Check it with `docker volume ls`.
+`lore_lore-data` (pinned in `docker-compose.yml`; override with `ANNULI_VOLUME_NAME`). Check it with `docker volume ls`.
 
 The image creates user `ai` with UID 10001 and runs as that user. Docker copies the
 image's ownership into a new named volume, so the volume is owned by 10001 and
@@ -84,7 +84,7 @@ tool history, add the sources overlay. Export your uid and gid first:
 
 ```bash
 export ANNULI_UID=$(id -u) ANNULI_GID=$(id -g)
-mkdir -p annuli-data              # or the path in ANNULI_DATA_DIR; must be writable by your uid
+mkdir -p lore-data                # or the path in ANNULI_DATA_DIR; must be writable by your uid
 docker compose -f docker-compose.yml -f docker-compose.sources.yml up -d
 ```
 
@@ -92,9 +92,9 @@ The overlay does three things (see `docker-compose.sources.yml`):
 
 1. Sets `user: ${ANNULI_UID:-10001}:${ANNULI_GID:-10001}`, so the app runs as your user.
    Host history directories are often `0700`, which UID 10001 cannot read.
-2. Replaces the named volume with a bind mount of `${ANNULI_DATA_DIR:-./annuli-data}` at
+2. Replaces the named volume with a bind mount of `${ANNULI_DATA_DIR:-./lore-data}` at
    `/home/ai/.annuli`. That directory must be writable by your uid. Data already in the
-   named `annuli-data` volume is **not** copied; the overlay starts on the bind mount.
+   named `lore-data` volume is **not** copied; the overlay starts on the bind mount.
 3. Mounts these host directories read-only (`:ro`) under `/home/ai`:
    `.claude`, `.gemini`, `.codex`, `.cursor`, `.config/Cursor`, `.config/Code`,
    `.copilot`, `.local/share/opencode` and `.local/share/opencode/storage`.
@@ -281,8 +281,8 @@ with `tar` directly after stopping the app.
 
 ```bash
 docker compose logs -f app       # follow logs
-docker compose down              # stop and remove the container; the annuli-data volume stays
-docker compose down -v           # also DELETES the annuli-data volume and all archive data
+docker compose down              # stop and remove the container; the lore-data volume stays
+docker compose down -v           # also DELETES the lore-data volume and all archive data
 ```
 
 ## Verified behaviour
