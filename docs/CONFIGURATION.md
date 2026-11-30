@@ -104,7 +104,7 @@ checks it without restoring.
 A bundle contains no credentials, tokens or API keys. Credentials are read from
 the environment only (next section) and never written into the store, and a
 backup reads the store and nothing else — the provider cache under
-`~/.lore/llm_cache` is not part of a bundle.
+`~/.annuli/llm_cache` is not part of a bundle.
 
 `annuli bundle export <path>` writes the same snapshot as a *portable* archive — the
 form meant to travel between machines — with `format: "lore-portable-bundle"`, the

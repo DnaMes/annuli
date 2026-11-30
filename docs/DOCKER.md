@@ -238,7 +238,7 @@ docker compose logs -f app
 
 The SQLite store runs in WAL mode, so copying files while Annuli writes can capture an
 inconsistent snapshot. Stop the app first. The commands below use the container name
-`lore-app` from `docker-compose.yml`; `--volumes-from` reads the named volume through a
+`annuli-app` from `docker-compose.yml`; `--volumes-from` reads the named volume through a
 throwaway `alpine` container.
 
 Backup (writes the archive to the current directory, atomically):
@@ -247,7 +247,7 @@ Backup (writes the archive to the current directory, atomically):
 docker compose stop app
 backup="annuli-data-$(date +%F).tar.gz"
 tmp="$(mktemp "${backup}.XXXXXX")"
-if docker run --rm --volumes-from lore-app alpine \
+if docker run --rm --volumes-from annuli-app alpine \
     tar -C /home/ai/.annuli -czf - . > "$tmp"; then
   mv "$tmp" "$backup"
 else
@@ -264,7 +264,7 @@ docker compose stop app
 # 1. verify the archive without extracting, inside a throwaway container
 if docker run --rm -i alpine tar -tzf - > /dev/null < annuli-data-2026-10-26.tar.gz; then
   # 2. only then wipe and re-extract
-  docker run --rm -i --volumes-from lore-app alpine \
+  docker run --rm -i --volumes-from annuli-app alpine \
     sh -c 'find /home/ai/.annuli -mindepth 1 -delete && tar -C /home/ai/.annuli -xzf -' \
     < annuli-data-2026-10-26.tar.gz
 else
@@ -289,7 +289,7 @@ docker compose down -v           # also DELETES the annuli-data volume and all a
 
 Observed on 2026-10-26, one Linux host, Docker Engine 29.9.2, default `docker-compose.yml`
 (`docker compose -p annuli-verify`, `ANNULI_PORT=5077`, container renamed to `annuli-verify-app`
-in a copy of the checkout; the default `lore-app` container was left running):
+in a copy of the checkout; the default `annuli-app` container was left running):
 
 | Claim | Observed |
 | :--- | :--- |

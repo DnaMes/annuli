@@ -937,7 +937,7 @@ options:
 
 Generate readable titles for sessions.
 
-Writes: the title cache `~/.lore/title_cache/titles.json`. Calls a provider: local by default; `gemini-cli` (cloud) only when selected with `--provider`. Selecting it is not enough: it needs `--allow-cloud` or `ANNULI_ALLOW_CLOUD=1` (otherwise exit 2, nothing sent). The local default needs no opt-in.
+Writes: the title cache `~/.annuli/title_cache/titles.json`. Calls a provider: local by default; `gemini-cli` (cloud) only when selected with `--provider`. Selecting it is not enough: it needs `--allow-cloud` or `ANNULI_ALLOW_CLOUD=1` (otherwise exit 2, nothing sent). The local default needs no opt-in.
 
 ```text
 usage: annuli generate-titles [-h] [--strategy {fast,keyword,smart,auto}]
@@ -1067,7 +1067,7 @@ options:
                         ANNULI_ALLOW_CLOUD=1)
   --no-llm              Generate basic stats without LLM
   --output OUTPUT       Output file for stats (default:
-                        ~/.lore/stats/stats.json)
+                        ~/.annuli/stats/stats.json)
   --include-automated   Also include automated (exec/cron/subagent) sessions,
                         hidden by default
 ```
@@ -1097,7 +1097,7 @@ options:
   --limit LIMIT         Max sessions to process (default: 50)
   --tool TOOL           Only process sessions from specific tool
   --output OUTPUT       Output file (default:
-                        ~/.lore/knowledge/knowledge_base.json)
+                        ~/.annuli/knowledge/knowledge_base.json)
   --include-automated   Also include automated (exec/cron/subagent) sessions,
                         hidden by default
 ```
@@ -1244,7 +1244,7 @@ options:
   --tool TOOL           Format sessions from specific tool
   --limit LIMIT         Max sessions to format (default: 10)
   --output-dir OUTPUT_DIR
-                        Output directory (default: ~/.lore/formatted)
+                        Output directory (default: ~/.annuli/formatted)
 ```
 
 Note: `format` has no `--no-llm` flag. Use `--provider ollama` (local) to keep text on this machine; any cloud provider needs `--allow-cloud` or `ANNULI_ALLOW_CLOUD=1`.
@@ -1359,7 +1359,7 @@ Switch the active AI tool for the current project and continue where the last
 session stopped.
 
 Writes: the redacted handoff context to a unique mode-0600 file
-`~/.lore/handoff/context-<id>.md` (no longer the shared
+`~/.annuli/handoff/context-<id>.md` (no longer the shared
 `/tmp/ai-session-context.md`). The file is removed after the launched tool
 exits (kept for the manual tools, whose block you paste from it). Stale files older
 than 24 hours are removed the next time a handoff file is written, not on a timer.

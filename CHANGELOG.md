@@ -11,6 +11,7 @@ The version is the single source of truth in `annuli/__init__.py`.
 
 ### Changed
 
+- Docker: containers `annuli-app` / `annuli-worker`, compose volume `annuli-data`, default web URL `https://annuli.local.erdlabs.com` (docs, `ANNULI_WEB_URL` default); README no longer claims the PyPI name `annuli` is taken (404 on 2026-11-30).
 - **Renamed from Lore to Annuli** to stop name collisions with other "Lore" products in the same niche.
   The package, the commands (`annuli`, `annuli-web`, `annuli-mcp`, `annuli-session`, `annuli-web-probe`),
   the env prefix (`ANNULI_*`), the data dir (`~/.annuli`) and the bundled skill (`annuli-memory`) carry the

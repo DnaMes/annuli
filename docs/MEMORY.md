@@ -102,14 +102,14 @@ project path):
 
 ```text
 Recently in this project:
-- 2026-11-10 claude-code "Annuli-Widget für Omarchy-Leiste": Added the widget, tests green https://lore.local.erdlabs.com/session/237eb581-…
+- 2026-11-10 claude-code "Annuli-Widget für Omarchy-Leiste": Added the widget, tests green https://annuli.local.erdlabs.com/session/237eb581-…
 ```
 
 - The line shows the date, the tool, and the title when one exists. When a stored one-line
   summary exists it is shown after the title. Without a title, the first prompt line (cut
   to 120 characters) stands in instead; a title without a stored summary is left unadorned.
   A Annuli web link follows when configured.
-- The web base comes from `ANNULI_WEB_URL` (default `https://lore.local.erdlabs.com`). Set
+- The web base comes from `ANNULI_WEB_URL` (default `https://annuli.local.erdlabs.com`). Set
   it to an empty value to drop the links.
 - Automated sessions (`exec`, `cron`, `subagent`), deleted or ignored sessions and the
   running session (`CLAUDE_CODE_SESSION_ID`) are never listed.

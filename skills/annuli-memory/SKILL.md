@@ -117,5 +117,5 @@ not an error.
 - Do not rewrite a memory in place; write a new one with `--supersedes`.
 - Do not record a hypothesis as a `fact` — use `lesson` or `note`, or let it arrive as
   a `candidate` and get reviewed.
-- Do not read or edit `~/.lore/index_v2.sqlite` directly; the CLI and MCP tools keep
+- Do not read or edit `~/.annuli/index_v2.sqlite` directly; the CLI and MCP tools keep
   the search index and the embeddings consistent, direct writes do not.

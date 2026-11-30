@@ -6,8 +6,8 @@ the opt-in overlays, use [DOCKER.md](./DOCKER.md), the runtime-verified Docker g
 The stack has two services, `app` (the web UI) and `worker` (library, embeddings,
 summaries), both built from `Dockerfile` by `docker-compose.yml`.
 Compose has no `image:` key; the image is built locally and named after the checkout
-directory and service (for a checkout in `annuli/`: `lore-app`). The container name
-`lore-app` is set in `docker-compose.yml`.
+directory and service (for a checkout in `annuli/`: `annuli-app`). The container name
+`annuli-app` is set in `docker-compose.yml`.
 
 ## Day-to-day operations
 
@@ -18,7 +18,7 @@ docker compose stop app        # stop
 docker compose down            # stop and remove the container; annuli-data volume stays
 docker compose ps              # status; "(healthy)" once the health check passes
 docker compose logs -f app     # follow logs
-docker exec lore-app ...       # run a command inside the container (name from compose)
+docker exec annuli-app ...       # run a command inside the container (name from compose)
 ```
 
 `docker compose start app` restarts a stopped container; `docker compose down -v` also
@@ -46,7 +46,7 @@ docker compose logs -f app
 
 SQLite runs in WAL mode, so stop the app before copying. The recipe (also in
 [DOCKER.md](./DOCKER.md#backup-and-restore)) reads the volume through a throwaway
-container via `--volumes-from lore-app`:
+container via `--volumes-from annuli-app`:
 
 ```bash
 # backup: writes the archive to the current directory, via a temp file
@@ -54,7 +54,7 @@ container via `--volumes-from lore-app`:
 docker compose stop app
 backup="annuli-data-$(date +%F).tar.gz"
 tmp="$(mktemp "${backup}.XXXXXX")"
-if docker run --rm --volumes-from lore-app alpine \
+if docker run --rm --volumes-from annuli-app alpine \
     tar -C /home/ai/.annuli -czf - . > "$tmp"; then
   mv "$tmp" "$backup"
 else
@@ -68,7 +68,7 @@ docker compose start app
 # replaces the volume contents (keep a copy of the current data first)
 docker compose stop app
 if docker run --rm -i alpine tar -tzf - > /dev/null < annuli-data-YYYY-MM-DD.tar.gz; then
-  docker run --rm -i --volumes-from lore-app alpine \
+  docker run --rm -i --volumes-from annuli-app alpine \
     sh -c 'find /home/ai/.annuli -mindepth 1 -delete && tar -C /home/ai/.annuli -xzf -' \
     < annuli-data-YYYY-MM-DD.tar.gz
 else

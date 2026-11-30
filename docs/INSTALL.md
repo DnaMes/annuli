@@ -48,7 +48,7 @@ Fixes that came out of this matrix in 2.4.0: `annuli` no longer crashes at start
 
 ## Package Distribution
 
-The package name `annuli` on PyPI is registered to an unrelated machine learning framework (see [PyPI annuli](https://pypi.org/project/annuli/)). Because of this namespace collision, Annuli must be installed directly from its Git repository rather than from PyPI.
+Annuli is not published on PyPI yet: `https://pypi.org/pypi/annuli/json` returned 404 on 2026-11-30, so the name is free but there is no release. Install it directly from its Git repository.
 
 ### Recommended: pipx
 
@@ -149,7 +149,7 @@ The `annuli check` command is read-only. It inspects configured directories for 
 
 ## Upgrading
 
-A plain repeated install is not a reliable upgrade, and neither is `pipx upgrade annuli`: it runs `pip install --upgrade` by package name (verified from `pipx upgrade --help`, pipx 1.15.0), which would resolve `annuli` against PyPI -- and PyPI's `annuli` is an unrelated project.
+A plain repeated install is not a reliable upgrade, and neither is `pipx upgrade annuli`: it runs `pip install --upgrade` by package name (verified from `pipx upgrade --help`, pipx 1.15.0), which would resolve `annuli` against PyPI, where there is no release yet (and where a future, unrelated `annuli` upload could shadow it).
 
 For a `pipx` install, re-run the install with `--force` (flag verified from `pipx install --help`), or reinstall with the options of the original install (verified from `pipx reinstall --help`):
 
@@ -201,7 +201,7 @@ rm -rf ~/.annuli
    The web interface defaults to port 5000. If port 5000 is occupied by another process, start the server on a different port using `--port` (for example, `annuli-web --port 5001`) or set the `ANNULI_WEB_PORT` environment variable.
 
 6. Semantic search unavailable
-   If semantic vector search does not return results or degrades to keyword matching, the `fastembed` and `sqlite-vec` libraries are missing. Run `pipx inject annuli fastembed sqlite-vec`, or install the `semantic` extra from the Git repository as shown above. Do not use `pip install "annuli[semantic]"`: PyPI `annuli` is a different project.
+   If semantic vector search does not return results or degrades to keyword matching, the `fastembed` and `sqlite-vec` libraries are missing. Run `pipx inject annuli fastembed sqlite-vec`, or install the `semantic` extra from the Git repository as shown above. Do not use `pip install "annuli[semantic]"`: there is no PyPI release, so that command fails or installs an unrelated package.
 
 ## Related Documentation
 

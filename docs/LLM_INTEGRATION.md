@@ -401,7 +401,7 @@ annuli analyze --provider ollama --model llama3.2
 
 ## Configuration
 
-Create `~/.lore/config.json`:
+Create `~/.annuli/config.json`:
 
 ### API Key Method
 
@@ -462,13 +462,13 @@ ANNULI_LLM_TIMEOUT=240 annuli summarize --provider jev --allow-cloud --dry-run
 
 ## Output Locations
 
-- **Stats**: `~/.lore/stats/stats.json`
-- **Knowledge**: `~/.lore/knowledge/knowledge_base.json`
-- **Formatted**: `~/.lore/formatted/*.md`
+- **Stats**: `~/.annuli/stats/stats.json`
+- **Knowledge**: `~/.annuli/knowledge/knowledge_base.json`
+- **Formatted**: `~/.annuli/formatted/*.md`
 
 ## Caching
 
-LLM responses are cached in `~/.lore/llm_cache/` for tasks that do not send session
+LLM responses are cached in `~/.annuli/llm_cache/` for tasks that do not send session
 transcript text (for example aggregate statistics insights); transcript-bearing tasks such as
 `annuli knowledge`, `annuli summarize`, and session formatting summaries never use the disk
 cache, and no environment variable re-enables that caching.
@@ -506,7 +506,7 @@ SMART/AUTO run silently sent excerpts to it whenever `gemini` was on `PATH`. Whe
 provider does not answer, titles fall back to the *local strategies* (keywords, first message) —
 never to a different provider (#185).
 
-Every generated title is recorded in `~/.lore/title_cache/titles.json` (owner-only, written
+Every generated title is recorded in `~/.annuli/title_cache/titles.json` (owner-only, written
 atomically because it can carry an excerpt) with `provider`, `model`, `prompt_version`, a
 120-character `excerpt` of what was sent, and `status` (`native`, `summary`, `llm`, `llm-failed`,
 `keywords`, `first_message`, `fallback`). A failed LLM attempt is kept under `llm_failed` next to
@@ -673,7 +673,7 @@ not as failure).
   documents it (`sonnet`, a full id, …); an unknown name fails with the CLI's own
   error. With no model named, Annuli passes no `--model` and the CLI uses its own
   configured default.
-- **Disk caching**: CLI results are not written to `~/.lore/llm_cache` (the requests
+- **Disk caching**: CLI results are not written to `~/.annuli/llm_cache` (the requests
   carry transcripts). `cache_identity()` still covers the whole request —
   provider, model, auth mode, timeout, execution policy and the resolved CLI version
   — so two adapters can never answer for each other.

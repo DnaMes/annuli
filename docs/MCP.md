@@ -12,8 +12,8 @@ The same server (`create_server()` in `annuli/interfaces/mcp.py`, one tool set) 
 
 Read versus write:
 
-- `memory_write` and `memory_feedback` are the only tools that write to the shared memory store (the `memory` and `memory_feedback` tables in `<output-dir>/index_v2.sqlite`, default `~/.lore/index_v2.sqlite`).
-- Every other tool reads. `switch_to_tool` is read-only for Annuli but shells out to `annuli-session switch`, which prepares a handoff for another tool. When the target is `gemini` or `codex` (they receive the context as a referenced file), the server needs the cloud opt-in `ANNULI_ALLOW_CLOUD=1` in its environment; the context is redacted before it is written or passed and kept in a private mode-0600 file under `~/.lore/handoff/`. `claude` and the manual tools (`cursor`, `vscode`) send nothing.
+- `memory_write` and `memory_feedback` are the only tools that write to the shared memory store (the `memory` and `memory_feedback` tables in `<output-dir>/index_v2.sqlite`, default `~/.annuli/index_v2.sqlite`).
+- Every other tool reads. `switch_to_tool` is read-only for Annuli but shells out to `annuli-session switch`, which prepares a handoff for another tool. When the target is `gemini` or `codex` (they receive the context as a referenced file), the server needs the cloud opt-in `ANNULI_ALLOW_CLOUD=1` in its environment; the context is redacted before it is written or passed and kept in a private mode-0600 file under `~/.annuli/handoff/`. `claude` and the manual tools (`cursor`, `vscode`) send nothing.
 - `summarize_session` is the one exception outside the memory store: when enabled it can persist an AI summary row for a session.
 
 ## Tools
@@ -128,8 +128,8 @@ Start it instead of stdio:
 annuli-mcp --http                                  # http://127.0.0.1:8787/mcp
 annuli-mcp --http --port 9137 --path /mcp          # loopback, different port
 token="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
-printf '%s\n' "$token" > ~/.lore/mcp-http-token && chmod 600 ~/.lore/mcp-http-token
-annuli-mcp --http --host 192.168.1.10 --token-file ~/.lore/mcp-http-token
+printf '%s\n' "$token" > ~/.annuli/mcp-http-token && chmod 600 ~/.annuli/mcp-http-token
+annuli-mcp --http --host 192.168.1.10 --token-file ~/.annuli/mcp-http-token
 ```
 
 Flags (each also reads an environment variable):

@@ -23,7 +23,7 @@ from annuli.storage.writer import v2_db_path, write_sessions
 
 PROJECT = "/home/dnames/projects/demo-app"
 _T_BASE = datetime(2026, 11, 1, 9, 0, 0, tzinfo=timezone.utc)
-DEFAULT_URL = "https://lore.local.erdlabs.com"
+DEFAULT_URL = "https://annuli.local.erdlabs.com"
 
 
 @pytest.fixture

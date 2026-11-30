@@ -16,7 +16,7 @@
 #
 # Usage
 # -----
-#   scripts/verify_offline_image.sh                  # default: lore-app:latest
+#   scripts/verify_offline_image.sh                  # default: annuli-app:latest
 #   IMAGE=foo:bar scripts/verify_offline_image.sh    # override image tag
 #
 # Exit codes
@@ -33,7 +33,7 @@
 
 set -euo pipefail
 
-IMAGE="${IMAGE:-lore-app:latest}"
+IMAGE="${IMAGE:-annuli-app:latest}"
 
 # 1. Sanity-check prerequisites. Fail fast with a clear message rather than
 # burying a "command not found" deeper in the script.
@@ -126,4 +126,4 @@ print(
 )
 PY
 
-echo "==> OK: lore-app image works fully offline (issue #101 resolved)"
+echo "==> OK: annuli-app image works fully offline (issue #101 resolved)"

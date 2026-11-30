@@ -53,8 +53,8 @@ annuli search "docker"
 annuli-web   # then open http://127.0.0.1:5000
 ```
 
-The name `annuli` on PyPI belongs to an unrelated project, so the install comes from
-the Git repository. Other options (uv tool, virtual environment, editable clone)
+Annuli is not published on PyPI yet (`pypi.org/pypi/annuli/json` returned 404 on 2026-11-30),
+so the install comes from the Git repository. Other options (uv tool, virtual environment, editable clone)
 are in [docs/INSTALL.md](docs/INSTALL.md); if `annuli check` lists no tools, see
 Troubleshooting below.
 
@@ -194,7 +194,7 @@ can send session text to a non-local provider requires the opt-in, `--allow-clou
 (`annuli-session switch` / `annuli-session continue` and the MCP `switch_to_tool`) when
 the target tool is `gemini` or `codex`. Without it they exit with code 2 and send
 nothing. The handoff redacts the context before it is written or passed and keeps it
-in a mode-0600 file under `~/.lore/handoff/`, removed again once the launched tool
+in a mode-0600 file under `~/.annuli/handoff/`, removed again once the launched tool
 exits; `claude --continue` and the manual tools (`cursor`, `vscode`: a file for you
 to paste) send nothing. The opt-in is enforced in the library as well as the
 CLI (`get_provider()` in `annuli/llm/factory.py` and friends raise
@@ -257,13 +257,13 @@ promptly after the current job or wait finishes; handlers are restored on exit.
 Failed jobs do not advance `last_stamp`; they are retried later with per-job backoff
 (`max(ANNULI_WORKER_INTERVAL, 15 minutes)`), tracked in `state.json`.
 
-With Docker, `docker-compose.yml` also starts `lore-worker` (`annuli worker`) sharing
-the same data volume as `lore-app`.
+With Docker, `docker-compose.yml` also starts `annuli-worker` (`annuli worker`) sharing
+the same data volume as `annuli-app`.
 
 ## Docker
 
 `docker-compose.yml` is self-contained: `docker compose up -d` builds the local
-`Dockerfile` and starts `lore-app` (web UI) and `lore-worker` (background jobs).
+`Dockerfile` and starts `annuli-app` (web UI) and `annuli-worker` (background jobs).
 
 - **Build:** the image build downloads the semantic embedding model from Hugging Face
   unless you pass `--build-arg PREFETCH_EMBEDDING_MODEL=off`.
@@ -310,8 +310,7 @@ data in your tool directories is not touched.
 - Port 5000 is busy: start the UI with `annuli-web --port 5001` or set
   `ANNULI_WEB_PORT`. For Docker, use `ANNULI_PORT=5001 docker compose up -d`.
 - Semantic search behaves like keyword search: run `pipx inject annuli fastembed sqlite-vec`,
-  or install the `semantic` extra from the Git repository (PyPI `annuli` is a different
-  project).
+  or install the `semantic` extra from the Git repository (there is no PyPI release yet).
 
 These match the troubleshooting section of [docs/INSTALL.md](docs/INSTALL.md),
 which gives the longer explanations.

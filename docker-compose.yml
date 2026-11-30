@@ -6,7 +6,7 @@
 services:
   app:
     build: .
-    container_name: lore-app
+    container_name: annuli-app
     restart: unless-stopped
     ports:
       # Loopback by default. Set ANNULI_BIND=0.0.0.0 only if you intentionally expose the host.
@@ -15,7 +15,7 @@ services:
     volumes:
       # Named volume by default (seeded from image ownership uid 10001). Override with
       # ANNULI_DATA_DIR=/host/path — that host path must be writable by container uid 10001.
-      - ${ANNULI_DATA_DIR:-${LORE_DATA_DIR:-lore-data}}:/home/ai/.annuli
+      - ${ANNULI_DATA_DIR:-${LORE_DATA_DIR:-annuli-data}}:/home/ai/.annuli
     environment:
       - HOME=/home/ai
       # Set a stable secret so sessions survive restarts:
@@ -66,11 +66,11 @@ services:
 
   worker:
     build: .
-    container_name: lore-worker
+    container_name: annuli-worker
     restart: unless-stopped
     command: ["annuli", "worker"]
     volumes:
-      - ${ANNULI_DATA_DIR:-${LORE_DATA_DIR:-lore-data}}:/home/ai/.annuli
+      - ${ANNULI_DATA_DIR:-${LORE_DATA_DIR:-annuli-data}}:/home/ai/.annuli
     environment:
       - HOME=/home/ai
       - ANNULI_WORKER_INTERVAL=${ANNULI_WORKER_INTERVAL:-${LORE_WORKER_INTERVAL:-}}
@@ -100,4 +100,4 @@ services:
         max-file: "3"
 
 volumes:
-  lore-data:
+  annuli-data:

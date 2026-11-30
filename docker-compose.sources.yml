@@ -19,7 +19,7 @@ services:
   worker:
     user: ${ANNULI_UID:-${LORE_UID:-10001}}:${ANNULI_GID:-${LORE_GID:-10001}}
     volumes:
-      - ${ANNULI_DATA_DIR:-${LORE_DATA_DIR:-./lore-data}}:/home/ai/.annuli
+      - ${ANNULI_DATA_DIR:-${LORE_DATA_DIR:-./annuli-data}}:/home/ai/.annuli
       - ${HOME}/.claude:/home/ai/.claude:ro
       - ${HOME}/.gemini:/home/ai/.gemini:ro
       - ${HOME}/.codex:/home/ai/.codex:ro
@@ -37,7 +37,7 @@ services:
     volumes:
       # Host uid cannot write the named volume (owned by 10001); bind-mount instead.
       # Host path must be writable by the chosen uid (export ANNULI_DATA_DIR if needed).
-      - ${ANNULI_DATA_DIR:-${LORE_DATA_DIR:-./lore-data}}:/home/ai/.annuli
+      - ${ANNULI_DATA_DIR:-${LORE_DATA_DIR:-./annuli-data}}:/home/ai/.annuli
       - ${HOME}/.claude:/home/ai/.claude:ro
       - ${HOME}/.gemini:/home/ai/.gemini:ro
       - ${HOME}/.codex:/home/ai/.codex:ro
