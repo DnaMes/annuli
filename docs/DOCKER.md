@@ -57,7 +57,11 @@ By default the data lives in the named volume `lore-data`, mounted at
 
 Compose prefixes the volume name with the project name, which defaults to the
 checkout directory name: for a checkout in a directory called `annuli` the volume is
-`lore_lore-data` (pinned in `docker-compose.yml`; override with `ANNULI_VOLUME_NAME`). Check it with `docker volume ls`.
+`<project>_lore-data`, where the project defaults to the checkout directory name.
+If you renamed the checkout directory (for example `lore` to `annuli`), compose would start on a new empty
+volume: run with `COMPOSE_PROJECT_NAME=lore` (the old directory name), or copy the old volume first.
+The old `lore-app`/`lore-worker` containers from before the rename can be removed with `docker rm -f lore-app lore-worker`
+once `annuli-app` is healthy. Check it with `docker volume ls`.
 
 The image creates user `ai` with UID 10001 and runs as that user. Docker copies the
 image's ownership into a new named volume, so the volume is owned by 10001 and

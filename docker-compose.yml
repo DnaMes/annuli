@@ -100,7 +100,6 @@ services:
         max-file: "3"
 
 volumes:
+  # Key kept from the Lore era: compose names it <project>_lore-data, so existing installs keep their data.
+  # Renamed the checkout directory? Run with COMPOSE_PROJECT_NAME=<old dir name> (see docs/DOCKER.md).
   lore-data:
-    # Pinned to the Lore-era volume (project dir `lore`) so existing installs keep their data
-    # after the checkout directory was renamed to `annuli`. Override with ANNULI_VOLUME_NAME.
-    name: ${ANNULI_VOLUME_NAME:-lore_lore-data}
