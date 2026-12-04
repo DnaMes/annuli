@@ -20,6 +20,7 @@ from annuli.core.models import AUTOMATED_ORIGINS
 
 from .cache import threadsafe_lru_cache
 from .extraction import build_search_index
+from .quality import filter_sessions_by_quality, resolve_quality_profile
 
 logger = logging.getLogger(__name__)
 
@@ -260,6 +261,32 @@ def filter_automated_payload(payload: dict, include_automated: bool = False) -> 
         out["stats"] = _recompute_stats(visible)
         out["automated_hidden"] = len(sessions) - len(visible)
     _VISIBLE_PAYLOAD_MEMO.put(payload, (sessions, out))
+    return out
+
+
+def filter_quality(sessions: Any, profile: Optional[str] = None) -> list:
+    """Apply the post-capture quality profile (``all``, ``relaxed``, ``strict``)."""
+    resolved = resolve_quality_profile(profile)
+    if resolved == "all":
+        return list(sessions)
+    kept, _counts = filter_sessions_by_quality(sessions, profile=resolved)
+    return kept
+
+
+def filter_quality_payload(payload: dict, profile: Optional[str] = None) -> dict:
+    """Index payload filtered by the active post-capture quality profile."""
+    resolved = resolve_quality_profile(profile)
+    if resolved == "all":
+        return payload
+    sessions = payload.get("sessions", [])
+    kept, counts = filter_sessions_by_quality(sessions, profile=resolved)
+    if len(kept) == len(sessions):
+        return payload
+    out = dict(payload)
+    out["sessions"] = kept
+    out["stats"] = _recompute_stats(kept)
+    out["quality_filtered"] = sum(counts.values())
+    out["quality_profile"] = resolved
     return out
 
 

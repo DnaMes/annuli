@@ -15,8 +15,9 @@ Defaults below are taken from the code. Where a default depends on the call site
 | ANNULI_EXPORT_FALLBACK_SCAN | off (unset) | Enables the fallback scan used by export when set to `true`. | annuli/interfaces/web.py |
 | ANNULI_CLEAR_OPENCODE_CACHE | off (unset) | Clears the OpenCode cache when set to `true`. | annuli/interfaces/web.py, annuli/interfaces/web_data.py |
 | ANNULI_USE_V2 | 1 (on) | Reads sessions and search results from the v2 SQLite store. Set to `0`, `false`, `no` or `off` to use the legacy index.json reader; that fallback is logged (`serving the legacy JSON index: …`), as is every fallback caused by a missing, stale or unreadable store. | annuli/services/index.py |
-| ANNULI_IMPORT_PROFILE | relaxed | Import thresholds. `strict` requires 3 messages, 2048 content characters and 5 user prompts. Any other value uses the relaxed thresholds. | annuli/extractors/base.py |
-| ANNULI_MIN_USER_PROMPTS | 3 (relaxed); 5 (strict) | Overrides the minimum number of user prompts per imported session. Invalid values are ignored with a warning. | annuli/extractors/base.py |
+| ANNULI_VIEW_PROFILE | relaxed | Post-capture quality view profile (`all`, `relaxed`, `strict`). `all` shows every captured session (including one-message, one-prompt, subagent, and metadata-only); `relaxed` requires 1 message and 3 user prompts (automated origins bypass the prompt floor); `strict` requires 3 messages, 2048 content characters, and 5 user prompts. Falls back to `ANNULI_IMPORT_PROFILE` when unset. | annuli/services/quality.py |
+| ANNULI_IMPORT_PROFILE | relaxed | Compatibility alias for `ANNULI_VIEW_PROFILE`. Capture retains every decoded session; this profile controls post-capture filtering. | annuli/services/quality.py, annuli/extractors/base.py |
+| ANNULI_MIN_USER_PROMPTS | 3 (relaxed); 5 (strict) | Overrides the minimum number of user prompts in post-capture `relaxed`/`strict` quality profiles. Invalid values are ignored with a warning. | annuli/services/quality.py, annuli/extractors/base.py |
 | ANNULI_VISUAL_STUDIO_PROJECT_PATHS | empty (none) | Additional Visual Studio project directories or parent directories, separated by `os.pathsep`. Adds to default `source/repos` and current-project discovery. | annuli/extractors/visual_studio.py |
 
 ## Web UI and security

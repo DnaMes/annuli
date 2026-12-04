@@ -101,6 +101,22 @@ def _add_automated_flag(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def _quality_profile(args) -> str:
+    """Resolve the post-capture quality profile from CLI args or environment."""
+    from annuli.services.quality import resolve_quality_profile
+
+    return resolve_quality_profile(getattr(args, "profile", None))
+
+
+def _add_profile_flag(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--profile",
+        choices=["all", "relaxed", "strict"],
+        default=None,
+        help="Post-capture quality view profile (default: ANNULI_VIEW_PROFILE or 'relaxed')",
+    )
+
+
 def _get_extractors_for_tool(tool: str):
     extractors = get_all_extractors()
     if not tool:
@@ -186,9 +202,6 @@ def _merge_sessions_with_existing_index(all_sessions, existing_index_sessions):
     merged_by_id = {session.session_id: session for session in all_sessions}
     for entry in existing_index_sessions:
         session_id = entry.get("id")
-        # Automated sessions are kept below the prompt floor on purpose.
-        if _is_low_value_index_entry(entry) and entry.get("origin") not in AUTOMATED_ORIGINS:
-            continue
         if session_id and session_id not in merged_by_id:
             merged_by_id[session_id] = _index_entry_to_session(entry)
     return list(merged_by_id.values())
@@ -258,8 +271,12 @@ def cmd_list(args):
     # Sort by date
     sessions.sort(key=lambda s: make_naive(s.last_updated), reverse=True)
 
-    shown_sessions = filter_automated(sessions, _include_automated(args))
-    hidden_line = automated_hidden_line(len(sessions) - len(shown_sessions))
+    from annuli.services.quality import filter_sessions_by_quality
+
+    profile = _quality_profile(args)
+    quality_sessions, filtered_counts = filter_sessions_by_quality(sessions, profile=profile)
+    shown_sessions = filter_automated(quality_sessions, _include_automated(args))
+    hidden_line = automated_hidden_line(len(quality_sessions) - len(shown_sessions))
     sessions = shown_sessions
     total_sessions = len(sessions)
 
@@ -1553,32 +1570,54 @@ def cmd_format(args):
 
 def cmd_sync(args):
     """Sync sessions for a single tool into the export directory."""
+    from annuli.services.quality import evaluate_session_quality
+
     output_dir = Path(args.output_dir).expanduser()
     exporter = MarkdownExporter(output_dir)
     index_builder = IndexBuilder(output_dir)
+    profile = _quality_profile(args)
 
     extractors = _get_extractors_for_tool(args.tool)
     sessions = []
     export_paths = {}
+    export_failed = 0
+    extractor_failed = 0
+    failed_sources: list[tuple[str, str, str]] = []
 
     for extractor in extractors:
         if not extractor.is_available():
             continue
 
         print(f"Syncing from {extractor.tool.value}...")
-        for session in extractor.extract_sessions():
-            if args.project and session.project_path != args.project:
-                continue
-            if args.session_id and session.session_id != args.session_id:
-                continue
+        try:
+            extracted_iter = extractor.extract_sessions()
+            for session in extracted_iter:
+                if args.project and session.project_path != args.project:
+                    continue
+                if args.session_id and session.session_id != args.session_id:
+                    continue
 
-            sessions.append(session)
-            try:
-                path = exporter.export_session(session)
-                export_paths[session.session_id] = path
-                print(f"  Exported: {path}")
-            except Exception as e:
-                print(f"  Error exporting {session.session_id}: {e}", file=sys.stderr)
+                sessions.append(session)
+                try:
+                    path = exporter.export_session(session)
+                    export_paths[session.session_id] = path
+                    print(f"  Exported: {path}")
+                except Exception as e:
+                    export_failed += 1
+                    failed_sources.append(
+                        (
+                            extractor.tool.value,
+                            str(session.source_path or session.session_id),
+                            str(e),
+                        )
+                    )
+                    print(f"  Error exporting {session.session_id}: {e}", file=sys.stderr)
+        except Exception as e:
+            extractor_failed += 1
+            failed_sources.append(
+                (extractor.tool.value, f"(extractor: {extractor.tool.value})", str(e))
+            )
+            print(f"  Error syncing {extractor.tool.value}: {e}", file=sys.stderr)
 
     print("\nBuilding index...")
     all_sessions = []
@@ -1587,7 +1626,15 @@ def cmd_sync(args):
         if not extractor.is_available():
             continue
         built_extractors.append(extractor)
-        all_sessions.extend(extractor.extract_sessions())
+        try:
+            all_sessions.extend(extractor.extract_sessions())
+        except Exception as e:
+            if extractor not in extractors:
+                extractor_failed += 1
+                failed_sources.append(
+                    (extractor.tool.value, f"(extractor: {extractor.tool.value})", str(e))
+                )
+            print(f"  Error extracting {extractor.tool.value}: {e}", file=sys.stderr)
 
     existing_paths, existing_index_sessions = _load_existing_index_state(output_dir / "index.json")
 
@@ -1618,12 +1665,36 @@ def cmd_sync(args):
 
     index_builder.build_index(merged_sessions, merged_paths)
     print(f"Index saved to: {index_builder.index_path}")
-    print(f"\nSynced {len(sessions)} sessions to {output_dir}")
-    _print_skip_summary(built_extractors)
-    _record_source_health(output_dir, built_extractors)
+
+    filtered_sessions: list[tuple[UnifiedSession, str]] = []
+    for session in sessions:
+        reason = evaluate_session_quality(session, profile=profile)
+        if reason is not None:
+            filtered_sessions.append((session, reason))
+
     from annuli.services.extraction import capture_source_artifacts
 
     preserved = capture_source_artifacts(output_dir, built_extractors)
+    _record_source_health(
+        output_dir,
+        built_extractors,
+        filtered_sessions=filtered_sessions,
+        failed_sources=failed_sources,
+    )
+
+    captured_count = len(sessions)
+    filtered_count = len(filtered_sessions)
+    unsupported_count = sum(preserved.values()) + sum(
+        int((getattr(ex, "discovery", None) or {}).get("records_unknown", 0))
+        for ex in built_extractors
+    )
+    failed_count = export_failed + extractor_failed
+    print(
+        f"\nSynced {captured_count} sessions to {output_dir} "
+        f"(captured={captured_count}, filtered={filtered_count}, "
+        f"unsupported={unsupported_count}, failed={failed_count})"
+    )
+    _print_skip_summary(built_extractors)
     if preserved:
         print(f"Preserved undecoded source artifacts: {preserved}")
 
@@ -1801,6 +1872,18 @@ def cmd_search(args):
     except ValueError as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
+
+    if not getattr(args, "tag", None):
+        from annuli.services.quality import evaluate_session_quality
+
+        profile = _quality_profile(args)
+        if profile != "all":
+            results = [
+                r
+                for r in results
+                if evaluate_session_quality(r["session"], profile=profile) is None
+            ]
+            total = len(results) if page == 1 else total
 
     if not results:
         print("No results found.")
@@ -2002,13 +2085,24 @@ def _print_source_health(output_dir: Path) -> None:
     print("  Per-source detail: annuli sources [--state STATE] [--json]")
 
 
-def _record_source_health(output_dir: Path, extractors) -> None:
-    """Persist the extractors' skip tallies as source-health rows (#162)."""
+def _record_source_health(
+    output_dir: Path,
+    extractors,
+    *,
+    filtered_sessions: list[tuple[UnifiedSession, str]] | None = None,
+    failed_sources: list[tuple[str, str, str]] | None = None,
+) -> None:
+    """Persist extractor skip tallies, post-capture filtered state, and failures (#162, #153)."""
     db_path = output_dir / "index_v2.sqlite"
     if not db_path.exists():
         return
     from annuli.storage.schema import open_v2_connection
-    from annuli.storage.source_health import record_extractor_skips
+    from annuli.storage.source_health import (
+        record_extractor_skips,
+        record_failure,
+        record_filtered,
+    )
+    from annuli.storage.source_revisions import source_identity_for
 
     try:
         conn = open_v2_connection(db_path)
@@ -2017,6 +2111,22 @@ def _record_source_health(output_dir: Path, extractors) -> None:
                 record_extractor_skips(
                     conn, extractor.tool.value, getattr(extractor, "skip_counts", {}) or {}
                 )
+            for session, reason in filtered_sessions or ():
+                source_path = str(session.source_path or session.session_id)
+                identity = (
+                    source_identity_for(session.tool.value, session.source_path)
+                    if session.source_path
+                    else f"{session.tool.value}:session:{session.session_id}"
+                )
+                record_filtered(
+                    conn,
+                    tool=session.tool.value,
+                    source_path=source_path,
+                    reason=reason,
+                    source_identity=identity,
+                )
+            for tool, source_path, error in failed_sources or ():
+                record_failure(conn, tool=tool, source_path=source_path, error=error)
             conn.commit()
         finally:
             conn.close()
@@ -3131,6 +3241,7 @@ Examples:
     list_parser.add_argument("--limit", type=int, help="Limit number of results")
     list_parser.add_argument("--offset", type=int, default=0, help="Offset for pagination")
     _add_automated_flag(list_parser)
+    _add_profile_flag(list_parser)
 
     # export command
     export_parser = subparsers.add_parser("export", help="Export sessions to Markdown")
@@ -3181,6 +3292,7 @@ Examples:
         "--page", type=int, default=1, help="Page of results (20 per page; default 1)"
     )
     _add_automated_flag(search_parser)
+    _add_profile_flag(search_parser)
 
     # stats command
     _add_automated_flag(subparsers.add_parser("stats", help="Show statistics"))
@@ -3537,6 +3649,7 @@ Examples:
     sync_parser.add_argument("tool", help="Tool to sync (e.g., codex, claude-code)")
     sync_parser.add_argument("--session-id", help="Sync only a specific session ID")
     sync_parser.add_argument("--project", help="Sync only a specific project")
+    _add_profile_flag(sync_parser)
 
     # run command
     run_parser = subparsers.add_parser("run", help="Run a tool and sync after it exits")

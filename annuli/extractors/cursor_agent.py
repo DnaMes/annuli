@@ -96,7 +96,7 @@ def extract_agent_transcript_sessions(extractor: CursorExtractor) -> Iterator[Un
             if session is None:
                 continue
             extractor._count("files_parsed")
-            if session.messages and extractor.should_import_session(session):
+            if extractor.should_import_session(session):
                 yield session
         except (
             OSError,

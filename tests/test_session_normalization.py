@@ -60,7 +60,8 @@ def test_should_import_normalizes_fallback_title_when_no_user_text():
         thread_id=None,
     )
 
-    assert extractor.should_import_session(session) is False
+    assert extractor.should_import_session(session) is True
+    assert extractor.quality_filter_reason(session) == "too_few_user_prompts"
     assert session.title == "Cursor Session 2026-03-04"
     assert session.title_source == TitleSource.FALLBACK
     assert session.thread_id is not None

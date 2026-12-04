@@ -28,7 +28,7 @@ from annuli.utils.tooling import normalize_tool_name
 from ...extractors.opencode import OpenCodeExtractor
 from ...services.cache import threadsafe_lru_cache
 from ...services.extraction import source_ruled_out
-from ...services.index import is_automated, session_by_id_map
+from ...services.index import filter_quality, is_automated, session_by_id_map
 from ...services.summarize_cli import web_summarize_enabled
 from ..library_home import build_library_home_context
 from ..web_data import (
@@ -170,12 +170,14 @@ def _user_tags_by_session():
 
 
 @threadsafe_lru_cache(maxsize=128)
-def _filtered_sorted_session_ids(tool, tag, start, end, index_mtime, include_automated=False):
+def _filtered_sorted_session_ids(
+    tool, tag, start, end, index_mtime, include_automated=False, profile=None
+):
     """Apply list filters and sort newest-first.
 
     Returns ``(session ids, automated sessions left out)``. The count is taken after the
     tool/date filters, so a scoped view reports its own number. A tag filter skips the
-    origin filter: a tagged automated session stays visible.
+    origin and quality filters: a tagged session stays visible.
     """
     all_s = _web.load_index().get("sessions", [])
     start_dt = parse_date_param(start)
@@ -189,6 +191,8 @@ def _filtered_sorted_session_ids(tool, tag, start, end, index_mtime, include_aut
         end=end_dt,
         user_tags=user_tags,
     )
+    if not tag:
+        filtered = filter_quality(filtered, profile=profile)
     hidden = 0
     if not include_automated and not tag:
         visible = [s for s in filtered if not is_automated(s)]
@@ -205,7 +209,7 @@ def _filtered_sorted_session_ids(tool, tag, start, end, index_mtime, include_aut
 def _filtered_sorted_sessions(tool, tag, start, end):
     """Apply list filters and sort newest-first. Returns the full filtered list."""
     session_ids, _hidden = _filtered_sorted_session_ids(
-        tool, tag, start, end, _index_mtime(), _web._include_automated()
+        tool, tag, start, end, _index_mtime(), _web._include_automated(), _web._quality_profile()
     )
     all_s = _web.load_index().get("sessions", [])
     sessions_by_id = {session.get("id"): session for session in all_s}
@@ -217,7 +221,7 @@ def _filtered_sorted_sessions(tool, tag, start, end):
 def _filtered_automated_hidden(tool, tag, start, end) -> int:
     """Automated sessions the same filters leave out (same cache entry, no extra pass)."""
     return _filtered_sorted_session_ids(
-        tool, tag, start, end, _index_mtime(), _web._include_automated()
+        tool, tag, start, end, _index_mtime(), _web._include_automated(), _web._quality_profile()
     )[1]
 
 

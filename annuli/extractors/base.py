@@ -306,63 +306,42 @@ class BaseExtractor(ABC):
         session.title_source = TitleSource.FALLBACK
 
     def _effective_thresholds(self) -> tuple[int, int, int]:
-        profile = os.environ.get("ANNULI_IMPORT_PROFILE", "relaxed").strip().lower()
-        if profile == "strict":
-            min_messages, min_content, min_prompts = (3, 2048, 5)
-        else:
-            min_messages, min_content, min_prompts = (
-                self.MIN_MESSAGES,
-                self.MIN_CONTENT_SIZE,
-                self.MIN_USER_PROMPTS,
-            )
-        # Explicit override wins over the profile so users can keep more
-        # short sessions (e.g. ANNULI_MIN_USER_PROMPTS=2) without flipping
-        # the whole profile. Invalid values fall back to the profile default.
-        override = os.environ.get("ANNULI_MIN_USER_PROMPTS", "").strip()
-        if override:
-            try:
-                min_prompts = max(0, int(override))
-            except ValueError:
-                logger.warning("Ignoring invalid ANNULI_MIN_USER_PROMPTS=%r", override)
-        return (min_messages, min_content, min_prompts)
+        from ..services.quality import thresholds_for_profile
+
+        return thresholds_for_profile(
+            base_min_messages=self.MIN_MESSAGES,
+            base_min_content=self.MIN_CONTENT_SIZE,
+            base_min_prompts=self.MIN_USER_PROMPTS,
+        )
+
+    def quality_filter_reason(
+        self, session: UnifiedSession, *, profile: Optional[str] = None
+    ) -> Optional[str]:
+        """Return the post-capture quality filter reason for ``session``, or ``None``."""
+        from ..services.quality import evaluate_session_quality
+
+        self._normalize_session(session)
+        return evaluate_session_quality(
+            session,
+            profile=profile,
+            base_min_messages=self.MIN_MESSAGES,
+            base_min_content=self.MIN_CONTENT_SIZE,
+            base_min_prompts=self.MIN_USER_PROMPTS,
+            automated_bypasses_prompt_floor=self.AUTOMATED_BYPASSES_PROMPT_FLOOR,
+        )
 
     def should_import_session(self, session: UnifiedSession) -> bool:
-        """
-        Determine if a session should be imported based on quality thresholds.
+        """Normalize and retain every successfully decoded session at capture (#153).
 
-        A session is imported if:
-        - It has >= MIN_MESSAGES messages, OR
-        - Total content size >= MIN_CONTENT_SIZE bytes
-
-        and it has >= MIN_USER_PROMPTS user prompts, unless its origin is automated.
-
-        This filters out test sessions, typos, and abandoned conversations
-        while preserving sessions with substantial content.
+        Quality thresholds are applied *after* capture as a reversible view
+        profile (``all``, ``relaxed``, ``strict``) rather than discarding short
+        tasks, subagent runs, or metadata-only sessions before storage.
         """
         self._normalize_session(session)
-
-        min_messages, min_content_size, min_user_prompts = self._effective_thresholds()
-
-        message_count = len(session.messages)
-        user_prompt_count = session.user_prompt_count
-
-        bypassed = False
-        if user_prompt_count < min_user_prompts:
-            # Automated work is not dropped for few prompts: it is kept and hidden
-            # from default views. The message/content floors below still apply.
-            if session.origin in AUTOMATED_ORIGINS and self.AUTOMATED_BYPASSES_PROMPT_FLOOR:
-                bypassed = True
-            else:
-                self._record_skip("too_few_user_prompts")
-                return False
-
-        # Always import if enough messages; short sessions need enough content.
-        if message_count >= min_messages or (
-            sum(len(msg.content or "") for msg in session.messages) >= min_content_size
+        if (
+            session.origin in AUTOMATED_ORIGINS
+            and self.AUTOMATED_BYPASSES_PROMPT_FLOOR
+            and session.user_prompt_count < self._effective_thresholds()[2]
         ):
-            if bypassed:
-                # Counted only for a session that is actually imported.
-                self._count("automated_kept")
-            return True
-        self._record_skip("too_little_content")
-        return False
+            self._count("automated_kept")
+        return True

@@ -25,12 +25,14 @@ from ..services.index import (
     InvalidFlagError,
     automated_hidden_line,
     filter_automated_payload,
+    filter_quality_payload,
     is_automated,
     load_deleted_session_ids,
     parse_bool_flag,
     thread_hidden_count,
     thread_sessions,
 )
+from ..services.quality import resolve_quality_profile
 
 # Audit + build-info payload builders moved verbatim to web_audit.py (#119).
 # Re-exported (PEP 484 redundant aliases) because web_jobs resolves them via
@@ -357,13 +359,20 @@ def _automated_kwargs() -> dict:
     return {"include_automated": True} if _include_automated() else {}
 
 
+def _quality_profile() -> str:
+    """Active post-capture quality profile (``?profile=all|relaxed|strict``)."""
+    raw = request.args.get("profile") if has_request_context() else None
+    return resolve_quality_profile(raw)
+
+
 def _visible_index() -> dict:
-    """The index without automated sessions (unless ``?automated=1``).
+    """The index without automated or quality-filtered sessions.
 
     ``load_index()`` stays unfiltered: lookups by id (session pages, export, delete,
     sync merge) must keep working for hidden sessions. Only list views use this.
     """
-    return filter_automated_payload(load_index(), _include_automated())
+    automated_filtered = filter_automated_payload(load_index(), _include_automated())
+    return filter_quality_payload(automated_filtered, _quality_profile())
 
 
 def _thread_sessions(thread_id: str) -> list:

@@ -92,17 +92,16 @@ def _thin_session():
 
 
 def test_skip_counts_tracks_dropped_sessions(monkeypatch):
-    """Dropped sessions are tallied per reason, not silently discarded (#1e)."""
+    """Capture retains thin sessions while post-capture quality evaluation flags them (#153)."""
     monkeypatch.setenv("ANNULI_MIN_USER_PROMPTS", "3")
     extractor = _DummyExtractor()
 
-    assert extractor.should_import_session(_thin_session()) is False
-    assert extractor.should_import_session(_thin_session()) is False
-    assert extractor.skip_counts.get("too_few_user_prompts") == 2
+    assert extractor.should_import_session(_thin_session()) is True
+    assert extractor.quality_filter_reason(_thin_session()) == "too_few_user_prompts"
 
 
 def test_min_user_prompts_env_override(monkeypatch):
-    """ANNULI_MIN_USER_PROMPTS lowers the threshold without a profile flip."""
+    """ANNULI_MIN_USER_PROMPTS adjusts post-capture quality evaluation without dropping capture."""
     extractor = _DummyExtractor()
     session = _session(
         [
@@ -115,21 +114,22 @@ def test_min_user_prompts_env_override(monkeypatch):
     )
 
     monkeypatch.setenv("ANNULI_MIN_USER_PROMPTS", "3")
-    assert extractor.should_import_session(session) is False
+    assert extractor.should_import_session(session) is True
+    assert extractor.quality_filter_reason(session) == "too_few_user_prompts"
 
     monkeypatch.setenv("ANNULI_MIN_USER_PROMPTS", "1")
-    assert extractor.should_import_session(session) is True
+    assert extractor.quality_filter_reason(session) is None
 
 
 def test_min_user_prompts_invalid_override_falls_back(monkeypatch):
     """A garbage override is ignored, falling back to the class/profile default."""
     monkeypatch.setenv("ANNULI_MIN_USER_PROMPTS", "not-a-number")
     monkeypatch.setenv("ANNULI_IMPORT_PROFILE", "relaxed")
-    # Pin the relaxed default to 3 so the single-prompt session must be dropped
-    # (conftest pins it to 1 for the rest of the suite).
+    # Pin the relaxed default to 3 so the single-prompt session is flagged by relaxed.
     monkeypatch.setattr(BaseExtractor, "MIN_USER_PROMPTS", 3, raising=True)
     extractor = _DummyExtractor()
-    assert extractor.should_import_session(_thin_session()) is False
+    assert extractor.should_import_session(_thin_session()) is True
+    assert extractor.quality_filter_reason(_thin_session()) == "too_few_user_prompts"
 
 
 def test_is_low_value_index_entry_flags_thin_sessions():
@@ -201,3 +201,147 @@ def test_is_low_quality_title_catches_wrapped_caveat():
     # Real titles survive.
     assert not is_low_quality_title("Refactor auth middleware")
     assert not is_low_quality_title("live title for a cursor session")
+
+
+def _four_capture_fixtures():
+    """Return fixtures for one-message, one-prompt, subagent, and metadata-only sessions."""
+    now = datetime(2026, 3, 4, 12, 0, 0)
+    one_message = UnifiedSession(
+        tool=Tool.CODEX,
+        session_id="ses_one_message",
+        created_at=now,
+        last_updated=now,
+        messages=[UnifiedMessage(role=Role.ASSISTANT, content="Done.", timestamp=now)],
+        origin="interactive",
+    )
+    one_prompt = UnifiedSession(
+        tool=Tool.CODEX,
+        session_id="ses_one_prompt",
+        created_at=now,
+        last_updated=now,
+        messages=[
+            UnifiedMessage(role=Role.USER, content="fix typo", timestamp=now),
+            UnifiedMessage(role=Role.ASSISTANT, content="Fixed.", timestamp=now),
+        ],
+        origin="interactive",
+    )
+    subagent = UnifiedSession(
+        tool=Tool.CODEX,
+        session_id="ses_subagent",
+        created_at=now,
+        last_updated=now,
+        messages=[UnifiedMessage(role=Role.USER, content="run check", timestamp=now)],
+        origin="subagent",
+    )
+    metadata_only = UnifiedSession(
+        tool=Tool.CODEX,
+        session_id="ses_metadata_only",
+        created_at=now,
+        last_updated=now,
+        messages=[],
+        origin="interactive",
+        title="Metadata only session",
+    )
+    return [one_message, one_prompt, subagent, metadata_only]
+
+
+def test_capture_retains_all_four_session_fixtures(monkeypatch):
+    """Capture retains one-message, one-prompt, subagent, and metadata-only sessions (#153)."""
+    monkeypatch.setenv("ANNULI_IMPORT_PROFILE", "strict")
+    monkeypatch.setenv("ANNULI_MIN_USER_PROMPTS", "5")
+    extractor = _DummyExtractor()
+
+    for fixture in _four_capture_fixtures():
+        assert extractor.should_import_session(fixture) is True
+
+
+def test_post_capture_quality_profiles_are_reversible(monkeypatch):
+    """Named profiles (all/relaxed/strict) filter post-capture without losing archive data."""
+    from annuli.services.quality import filter_sessions_by_quality
+
+    monkeypatch.delenv("ANNULI_MIN_USER_PROMPTS", raising=False)
+    fixtures = _four_capture_fixtures()
+
+    kept_all, counts_all = filter_sessions_by_quality(fixtures, profile="all")
+    assert [s.session_id for s in kept_all] == [
+        "ses_one_message",
+        "ses_one_prompt",
+        "ses_subagent",
+        "ses_metadata_only",
+    ]
+    assert counts_all == {}
+
+    kept_relaxed, counts_relaxed = filter_sessions_by_quality(
+        fixtures, profile="relaxed", base_min_prompts=3
+    )
+    assert [s.session_id for s in kept_relaxed] == ["ses_subagent"]
+    assert counts_relaxed == {
+        "too_few_user_prompts": 3,
+    }
+
+    kept_strict, counts_strict = filter_sessions_by_quality(fixtures, profile="strict")
+    assert [s.session_id for s in kept_strict] == []
+    assert counts_strict == {
+        "too_few_user_prompts": 3,
+        "too_little_content": 1,
+    }
+
+
+def test_cmd_sync_retains_all_and_reports_four_way_counts(tmp_path, monkeypatch, capsys):
+    """sync retains all 4 fixtures, records filtered state, and prints 4-way counts (#153)."""
+    import argparse
+    import json
+
+    import annuli_cli
+    from annuli.storage.schema import open_v2_connection
+    from annuli.storage.source_health import source_health_summary
+
+    fixtures = _four_capture_fixtures()
+    for idx, s in enumerate(fixtures):
+        src = tmp_path / f"src_{idx}.jsonl"
+        src.write_text("{}", encoding="utf-8")
+        s.source_path = str(src)
+
+    class _FixtureExtractor(BaseExtractor):
+        @property
+        def tool(self) -> Tool:
+            return Tool.CODEX
+
+        def is_available(self) -> bool:
+            return True
+
+        def extract_sessions(self):
+            return iter(fixtures)
+
+    monkeypatch.setenv("ANNULI_MIN_USER_PROMPTS", "3")
+    monkeypatch.setattr(annuli_cli, "_get_extractors_for_tool", lambda _t: [_FixtureExtractor()])
+    monkeypatch.setattr(annuli_cli, "get_all_extractors", lambda: [_FixtureExtractor()])
+
+    out_dir = tmp_path / "archive"
+    args = argparse.Namespace(
+        tool="codex",
+        output_dir=str(out_dir),
+        project=None,
+        session_id=None,
+        profile="relaxed",
+    )
+    annuli_cli.cmd_sync(args)
+
+    out = capsys.readouterr().out
+    assert "captured=4, filtered=3, unsupported=0, failed=0" in out
+
+    index_data = json.loads((out_dir / "index.json").read_text(encoding="utf-8"))
+    archived_ids = {entry["id"] for entry in index_data["sessions"]}
+    assert archived_ids == {
+        "ses_one_message",
+        "ses_one_prompt",
+        "ses_subagent",
+        "ses_metadata_only",
+    }
+
+    conn = open_v2_connection(out_dir / "index_v2.sqlite")
+    try:
+        summary = source_health_summary(conn)
+    finally:
+        conn.close()
+    assert summary["states"]["filtered"]["sessions_filtered"] == 3
