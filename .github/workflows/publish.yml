@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Tag matches version
         run: |
-          python - <<'PY'
+          python3 - <<'PY'
           import ast, os, sys
           tree = ast.parse(open("annuli/__init__.py", encoding="utf-8").read())
           version = next(n.value.value for n in tree.body if isinstance(n, ast.Assign)
