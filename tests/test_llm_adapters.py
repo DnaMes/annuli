@@ -14,6 +14,7 @@ import os
 import sys
 import threading
 import time
+import types
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, Dict, List
@@ -571,6 +572,10 @@ def test_gemini_api_provider_does_not_read_cli_credentials(
         opened.append(str(file))
         return real_open(file, *args, **kwargs)
 
+    # The SDK is an optional extra; a stub lets the test reach the credential lookup without it.
+    if "google" not in sys.modules:
+        monkeypatch.setitem(sys.modules, "google", types.ModuleType("google"))
+    monkeypatch.setitem(sys.modules, "google.generativeai", types.ModuleType("google.generativeai"))
     monkeypatch.setattr(builtins, "open", guarded_open)
     provider = GeminiProvider(LLMConfig(provider="gemini", model="gemini-2.0-flash"))
     with pytest.raises(ValueError, match="authentication not found") as exc_info:

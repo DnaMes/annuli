@@ -463,7 +463,7 @@ def step_prune(ctx: Ctx) -> list[Result]:
     decoy.parent.mkdir(parents=True, exist_ok=True)
     decoy.write_text("keep me", encoding="utf-8")
 
-    index_file = ctx.home / ".lore" / "index.json"
+    index_file = ctx.home / ".annuli" / "index.json"
     index = json.loads(index_file.read_text(encoding="utf-8"))
     entry = dict(index["sessions"][0])
     entry.pop("origin", None)  # automated sessions are never pruned by default
