@@ -5,22 +5,15 @@ The version is the single source of truth in `annuli/__init__.py`.
 
 ## [Unreleased]
 
-### Removed
+## [2.5.0] - 2026-12-14
 
-- Removed: Kimi Code session extractor; the subscription was cancelled 2026-11-29; sessions already in the database stay readable.
-
-### Changed
-
-- Docker: containers `annuli-app` / `annuli-worker`, compose volume key unchanged (`lore-data`, so existing data stays attached; see docs/DOCKER.md if you renamed the checkout directory), session links in the memory context default to the local web UI `http://127.0.0.1:5000` (`ANNULI_WEB_URL`; it pointed at the maintainer's host before); README no longer claims the PyPI name `annuli` is taken (404 on 2026-11-30).
-- **Renamed from Lore to Annuli** to stop name collisions with other "Lore" products in the same niche.
-  The package, the commands (`annuli`, `annuli-web`, `annuli-mcp`, `annuli-session`, `annuli-web-probe`),
-  the env prefix (`ANNULI_*`), the data dir (`~/.annuli`) and the bundled skill (`annuli-memory`) carry the
-  new name. Compatibility: the `lore*` commands stay as aliases, `LORE_*` variables are read as
-  `ANNULI_*` (one stderr notice per process), `~/.lore` is used while `~/.annuli` holds no store, stored
-  `/.lore/` export paths still resolve, docker compose reads `LORE_*` as a fallback and keeps the
-  `lore-data` volume.
+First release under the name **Annuli** (formerly Lore). The `lore*` commands, `LORE_*` variables and `~/.lore` keep working.
 
 ### Added
+
+- README: product introduction with screenshots, badges and a quickstart; `docs/images/social-preview.png` for the GitHub card; `docs/PRODUCT-TEXT.md` with listing copy in English and German.
+- `.github/workflows/publish.yml` publishes a release to PyPI through Trusted Publishing once the repository variable `PYPI_PUBLISH` is `true`.
+- `scripts/demo_home.py` builds a throwaway HOME with invented sessions and memories; the README screenshots come from it, so they show no real history.
 
 - `annuli mv <old> <new>` moves a project's export folder (including its
   `<old>--claude-worktrees-*` variants) to the new key and reindexes; `annuli reindex`
@@ -28,28 +21,6 @@ The version is the single source of truth in `annuli/__init__.py`.
 - `openai-compatible` LLM provider (`LORE_LLM_BASE_URL`, `LORE_LLM_MODEL`, `LORE_LLM_API_KEY`, `LORE_LLM_API_KEY_ENV`) for Ollama `/v1`, llama.cpp, LM Studio, and hosted OpenAI-compatible endpoints.
 - `claude-cli`, `codex-cli`, and `gemini-cli` added to `lore summarize` provider choices (cloud opt-in required).
 
-### Changed
-
-- `google-generativeai` is now the optional `gemini` extra (`pip install google-generativeai`, not PyPI `lore`, which is an unrelated project) instead of a core dependency.
-- `ollama` is now an optional extra (`pip install ollama`).
-
-### Changed
-
-- Sidebar navigation reduced to the main list (Dashboard, Sessions, Projects, Memory, Stats) and footer (Settings, Help) with Threads, Rules and Noise rules moved out of it, the duplicate section on the dashboard removed, and thread headlines now using the latest session title.
-- New palette: warm paper in Light, true black in Dark, one pastel accent (peach `#fab387`, a darker `#c2410c` on Light). Every accent surface reads `--primary`, `--primary-soft` and `--on-primary`; the hardcoded blues, the navy slate darks and the dead `html[data-theme]` duplicates of the base tokens are gone, search hits (`<mark>`) use the accent, the sidebar mark is an accent tile, and the favicon says L. Dark mode now has its own syntax colours (highlight.js shipped a light GitHub theme only, so strings were unreadable on black).
-
-### Fixed
-
-- The Statistics bar chart was flat (its columns had no height, so the percentage bars collapsed).
-- "At a glance" listed every tool as `tool (394)`: Claude stores the tool name under `name`, not `tool`.
-- Memory entries render as Markdown (escaped first, then sanitised by the nh3 allowlist) instead of raw text, `<placeholders>` stay visible, and the list says "Showing 100 of 500+" instead of "100 entries" next to a count of 500.
-- The search box says "Search all sessions…" and the dashboard button "Search" (they said "Start a new chat" and "New Session"); inline code no longer breaks in the middle of a word.
-
-### Changed
-
-- Search is an order of magnitude faster on large archives. Ranking now orders FTS rowids and maps them to sessions through the FTS5 shadow table instead of reading the megabyte `entity_*` columns through the virtual table (441 ms to 28-46 ms on a 16 000-session store, identical top ten), and result evidence comes from a maintained message-level index (migration 29, `message_fts`, kept current by triggers) instead of re-tokenising every message of every hit per request. A hit's snippet is its evidence excerpt; only a title-only hit still uses the session body. `lore message-fts` (and the worker, 90 s per pass) backfills the older messages in small committed batches; until it reports `Backfill complete.` search uses the previous path and returns the same results.
-
-### Added
 - `/help` page (glossary, search tips, keyboard shortcuts, sync, privacy, credits) and `/settings` read-only overview (version/revision, theme picker, search mode/index status, data directory, AI summary provider/key presence, links to Threads, Rules and Noise rules).
 - `GET /api/status` endpoint in `lore-web` returning lightweight operational status (`sessions`, `index`, `search`, `worker`, `llm`, `version`, `revision`, `generated_at`, `errors`) without exposing credentials or raising on partial failures.
 - Original tool icons from lobe-icons 1.106.0 (MIT; trademarks belong to their owners) in the web UI, with letter badge fallback for six tools (`aider`, `crush`, `zed`, `factory-droid`, `warp`, `pi`).
@@ -67,80 +38,86 @@ The version is the single source of truth in `annuli/__init__.py`.
 - Portable archive bundles with source provenance (#163): `lore bundle export <path>` writes a zip holding a SQLite-consistent v2 store snapshot (raw `source_revisions`/`source_artifacts` evidence included) plus a manifest with the format version, the originating namespace and machine scope, one sha256 per member, the row count of every archived table and an evidence fingerprint over every captured `(source_identity, content_sha256)` pair. `lore bundle import <path> [--merge|--replace] [--dry-run]` verifies all of it before the live store is opened, then merges: revisions dedupe by `(source_identity, content_sha256)` and divergent bytes become an extra revision, an identical session changes nothing while a divergent copy of the same provider id lands under a qualified id with `copy_of_session_id`, imported rows keep their original `source_namespace` and the report prints how many rows came from which origin, and tags, knowledge, summaries, memory (with tags, ratings and evidence links), tombstones and per-source health are merged without overwriting local annotation. `--dry-run` merges into a temporary copy and reports the real counts; every completed import is logged append-only in the new `bundle_imports` table (migration 26).
 - Native-CLI analysis adapters behind one explicit provider boundary (#180-#184): `lore/llm/adapters/` defines a persisted request descriptor (provider identity, model, auth mode, timeout, cancellation token, execution policy), detects the installed `claude`/`codex`/`gemini` executables (`--version` plus a `--help` capability probe), invokes the unmodified CLI with the prompt on standard input, parses its documented structured output and enforces the timeout, the prompt bound and cancellation. A missing CLI reports a reason and raises `AdapterUnavailable`; it never falls back to an API provider. `antigravity-cli` ships as an availability-gated stub with its open contract questions documented.
 
+- `accessibility`: accessible names for the project filter controls (tool, tag, start and end date), the noise-rules preview textarea and the resume copy button; the labels are checked by `tests/test_a11y_form_labels.py` (cluster of PRs #200, #201, #205, #208, #210).
+
+- Generated memories can carry a claim (observation, hypothesis, rule) with a confidence, the source span (`session_id`, `message_id`, `revision`) and the model request that produced it, stored as a candidate by default. `claim_state` distinguishes observation, hypothesis, confirmed, rejected and superseded; review changes only the status, so the evidence survives, and `lore memory list --json` is the audit export (claim, evidence, sources).
+
+- Memory candidate review: `lore memory review` lists the queue and `lore memory review accept|reject <id> [...]` decides it (rejection keeps the row and is reversible), and the web UI gained a Candidates tab at `/memory?status=candidate` with per-card Accept/Reject posting to `/memory/<id>/review`. Candidates stay out of recall and out of the default list until they are accepted.
+
+- `docs/READING-CONTRACT.md`: the rules a reader can rely on (roles and execution states, theme-driven typography, keyboard and focus, live status, document structure), each tied to its implementation, plus `tests/test_a11y_reading_contract.py`, which checks the machine-decidable half over every page — language, one `h1` and no heading jumps, skip link with target, unique ids, an accessible name on every link, button and form control, live regions for async feedback, theme variables instead of hardcoded text colours, no fixed heights on transcript content, and a focus ring for every interactive component.
+
+- `lore memory repair-index` (dry run by default, `--apply` writes, `--json` for machines) compares the memory table with the shared FTS index, reports memories whose search row is missing and index rows whose memory is gone, and repairs both in one transaction.
+
+- The standalone HTML export renders full Markdown (headings, lists, tables, blockquotes, inline markup, links) with the web UI's pipeline and sanitises it with one shared allowlist, instead of understanding only paragraphs and code fences; the page stays self-contained and offline. The Markdown renderer and the HTML allowlist now live in `lore/utils/markdown_render.py` and `lore/utils/html_sanitize.py` so the UI and the export cannot drift apart.
+
+- Markdown and HTML exports render every tool call from one canonical envelope: name, call id, pretty-printed JSON arguments (raw text plus a note when the payload is not JSON), result or error, status, duration, and truncation or dropped-event labels. Compact `tool_events` are merged in, so a failed call without recorded arguments and an unmatched tool result stay visible; exports no longer print "Unknown Tool" blocks and no longer drop results.
+- Exports label derived metadata: `title_source` in the front matter and a "not transcript content" note for the title and summary, and an explicit line when a session has no messages.
+
+- Search hits carry `evidence`: the matching message (`message_seq`, `role`), a marked excerpt with `excerpt_truncated` and its permalink; `/api/v1/search` reports a real `total` with `page`/`per_page`/`next_page` (`limit` still accepted) and `total_is_partial` for scoped searches, and `lore search` gained `--page` plus the total and an evidence line per hit.
+- Message permalinks: `/session/<id>/m/<seq>` and `/api/v1/sessions/<id>/messages/<seq>` resolve one message with a bounded neighbour window (21 messages) read straight from the v2 rows, with 410 for a message the store does not know.
+
+- `lore list --tag` and `lore search --tag`, plus a `tag` parameter on the MCP tools `search_history` and `list_sessions`: the tag filter now matches the user's saved tags/bookmarks (`session_tags`) as well as the LLM-generated index keywords, and the sessions dropdown lists both.
+
+- `lore backup <path>`, `lore backup verify <path>` and `lore restore <path> [--force]` (#161): a bundle is a zip with a format-version marker, a SQLite-consistent snapshot taken with the online-backup API (never a copy of a live WAL database) and a `manifest.json` carrying the schema and applied migration versions, the Lore version, the creation time, one sha256 per member and the row count of every archived table — sessions, messages, the shared FTS index, memory, tags and the other annotations. Verification checks the structure, every checksum, `PRAGMA integrity_check`, the row counts and schema compatibility without restoring; a restore verifies first, refuses an existing store without `--force`, and swaps the snapshot in from a sibling temp file so a failed restore leaves the live store untouched. Bundles carry no credentials: nothing outside the store is read, and provider credentials live in the environment.
+
 ### Changed
+
+- Docker: containers `annuli-app` / `annuli-worker`, compose volume key unchanged (`lore-data`, so existing data stays attached; see docs/DOCKER.md if you renamed the checkout directory), session links in the memory context default to the local web UI `http://127.0.0.1:5000` (`ANNULI_WEB_URL`; it pointed at the maintainer's host before); README no longer claims the PyPI name `annuli` is taken (404 on 2026-11-30).
+- **Renamed from Lore to Annuli** to stop name collisions with other "Lore" products in the same niche.
+  The package, the commands (`annuli`, `annuli-web`, `annuli-mcp`, `annuli-session`, `annuli-web-probe`),
+  the env prefix (`ANNULI_*`), the data dir (`~/.annuli`) and the bundled skill (`annuli-memory`) carry the
+  new name. Compatibility: the `lore*` commands stay as aliases, `LORE_*` variables are read as
+  `ANNULI_*` (one stderr notice per process), `~/.lore` is used while `~/.annuli` holds no store, stored
+  `/.lore/` export paths still resolve, docker compose reads `LORE_*` as a fallback and keeps the
+  `lore-data` volume.
+
+- `google-generativeai` is now the optional `gemini` extra (`pip install google-generativeai`, not PyPI `lore`, which is an unrelated project) instead of a core dependency.
+- `ollama` is now an optional extra (`pip install ollama`).
+
+- Sidebar navigation reduced to the main list (Dashboard, Sessions, Projects, Memory, Stats) and footer (Settings, Help) with Threads, Rules and Noise rules moved out of it, the duplicate section on the dashboard removed, and thread headlines now using the latest session title.
+- New palette: warm paper in Light, true black in Dark, one pastel accent (peach `#fab387`, a darker `#c2410c` on Light). Every accent surface reads `--primary`, `--primary-soft` and `--on-primary`; the hardcoded blues, the navy slate darks and the dead `html[data-theme]` duplicates of the base tokens are gone, search hits (`<mark>`) use the accent, the sidebar mark is an accent tile, and the favicon says L. Dark mode now has its own syntax colours (highlight.js shipped a light GitHub theme only, so strings were unreadable on black).
+
+- Search is an order of magnitude faster on large archives. Ranking now orders FTS rowids and maps them to sessions through the FTS5 shadow table instead of reading the megabyte `entity_*` columns through the virtual table (441 ms to 28-46 ms on a 16 000-session store, identical top ten), and result evidence comes from a maintained message-level index (migration 29, `message_fts`, kept current by triggers) instead of re-tokenising every message of every hit per request. A hit's snippet is its evidence excerpt; only a title-only hit still uses the session body. `lore message-fts` (and the worker, 90 s per pass) backfills the older messages in small committed batches; until it reports `Backfill complete.` search uses the previous path and returns the same results.
+
 - The compose `worker` service has a 4 GiB memory limit (up from 3 GiB): the budgeted embedding child peaked near 2.9 GiB.
 - Provider selection goes through that boundary: `get_provider()` builds every provider from a `ProviderRequest` and one selection table (`lore/llm/adapters/selection.py`), refusing an unknown name, a mismatched auth mode, an API key (or `base_url`) for a native-CLI provider with typed errors instead of conventions.
 - The `gemini` API provider no longer reads `~/.gemini/oauth_creds.json`: the CLI's login belongs to the `gemini-cli` adapter, so API credentials and CLI credentials stay separate.
 
-### Added
-- `accessibility`: accessible names for the project filter controls (tool, tag, start and end date), the noise-rules preview textarea and the resume copy button; the labels are checked by `tests/test_a11y_form_labels.py` (cluster of PRs #200, #201, #205, #208, #210).
-
-### Fixed
-- The freshness check reads the content-hash stamp and the rows it covers in one read transaction: as two independent statements they could straddle a commit (a sync writing while the reader checked) and report a `StaleStoreError` for a store that was never damaged, which dropped the reader to the legacy JSON path. `store_freshness` and `v2_is_available` now share `store_state()`, and `tests/test_storage_concurrency.py` injects the straddling commit to keep it that way.
-- A provider cache no longer accumulates temp files forever: an entry is written to a hidden `.<key>.<random>.tmp` file and renamed into place, so a `SIGKILL` between the two strands it, and nothing ever removed a cache file the providers did not write. `lore/llm/cache_io.py` sweeps temp files older than an hour, and the four providers call it when they open their cache directory.
-- A bundle import or a restore leaves a store the reader still trusts: `lore bundle import --merge` re-stamps `store_meta.content_hash` and `generated_at` inside the merge transaction (without it the freshness gate rejected the whole store once a bundle was merged, hiding the imported sessions), `--replace` and `lore restore` stamp the installed snapshot instead of keeping the stamp of the moment it was taken (otherwise a newer local `index.json` made the reader serve the archive the import or restore had just replaced). `lore restore` stamps the extracted snapshot before the atomic swap, so a failure still leaves the existing store untouched.
-- Date filters agree across the web UI, the CLI and MCP: a date-only end value covers the whole selected day (sessions on the chosen final day were dropped), timestamps carrying an offset are converted to the local wall clock instead of raising a naive/aware comparison error, and date-only values are anchored in the host's timezone (or an explicit one) through one shared helper.
-
-### Changed
 - Antigravity availability means readable data now: a `brain/` directory alone is not "available", and `lore check --deep` still inspects such a tree and reports its coverage — sources matched, sessions parsed, skip reasons and a `Coverage:` line with Antigravity's `unsupported_artifacts`, `task_artifacts_parsed`/`transcript(s)_parsed` split instead of a bare "not found".
 
-### Changed
 - A chunked session summary reports its coverage instead of a bare `truncated` flag: a `coverage` object carries `chunks_total`/`chunks_used`, `complete`, the omitted chunk ranges, the session's `seq_range`, how many user turns fell into the gaps, and the revision of the transcript that was read.
 
-### Changed
 - Model-provider cache keys cover the whole request identity — provider, effective model, task, prompt version, source revision/coverage scope, sampling parameters and prompt fingerprints — instead of `system|prompt` plus a model name. Entries record that identity under `request`, writes are atomic and owner-only, and the four providers no longer collide on the same text.
 
-### Added
-- Generated memories can carry a claim (observation, hypothesis, rule) with a confidence, the source span (`session_id`, `message_id`, `revision`) and the model request that produced it, stored as a candidate by default. `claim_state` distinguishes observation, hypothesis, confirmed, rejected and superseded; review changes only the status, so the evidence survives, and `lore memory list --json` is the audit export (claim, evidence, sources).
-
-### Added
-- Memory candidate review: `lore memory review` lists the queue and `lore memory review accept|reject <id> [...]` decides it (rejection keeps the row and is reversible), and the web UI gained a Candidates tab at `/memory?status=candidate` with per-card Accept/Reject posting to `/memory/<id>/review`. Candidates stay out of recall and out of the default list until they are accepted.
-
-### Added
-- `docs/READING-CONTRACT.md`: the rules a reader can rely on (roles and execution states, theme-driven typography, keyboard and focus, live status, document structure), each tied to its implementation, plus `tests/test_a11y_reading_contract.py`, which checks the machine-decidable half over every page — language, one `h1` and no heading jumps, skip link with target, unique ids, an accessible name on every link, button and form control, live regions for async feedback, theme variables instead of hardcoded text colours, no fixed heights on transcript content, and a focus ring for every interactive component.
-
-### Added
-- `lore memory repair-index` (dry run by default, `--apply` writes, `--json` for machines) compares the memory table with the shared FTS index, reports memories whose search row is missing and index rows whose memory is gone, and repairs both in one transaction.
-
-### Fixed
-- The transcript keeps roles and execution states apart: every turn carries its original role in `data-role` and gets a role-specific badge (assistant, Tool result, System, Info) instead of rendering every non-user message as the assistant, and tool state uses one vocabulary (`pending`, `running`, `ok`, `failed`, `cancelled`, `unmatched`, `unknown`) with a distinct chip per state that also survives folding a burst.
-
-### Fixed
-- Display normalisation is view-only: the canonical message text is preserved on `original_content` and every render re-derives from it, so repeated normalisation is idempotent and a page load can no longer fold an already folded message. The file-operation and unset-environment-variable summaries keep the lines they fold in a collapsed `details` block, so no line is lost from the view or the export.
-
-### Added
-- The standalone HTML export renders full Markdown (headings, lists, tables, blockquotes, inline markup, links) with the web UI's pipeline and sanitises it with one shared allowlist, instead of understanding only paragraphs and code fences; the page stays self-contained and offline. The Markdown renderer and the HTML allowlist now live in `lore/utils/markdown_render.py` and `lore/utils/html_sanitize.py` so the UI and the export cannot drift apart.
-
-### Added
-- Markdown and HTML exports render every tool call from one canonical envelope: name, call id, pretty-printed JSON arguments (raw text plus a note when the payload is not JSON), result or error, status, duration, and truncation or dropped-event labels. Compact `tool_events` are merged in, so a failed call without recorded arguments and an unmatched tool result stay visible; exports no longer print "Unknown Tool" blocks and no longer drop results.
-- Exports label derived metadata: `title_source` in the front matter and a "not transcript content" note for the title and summary, and an explicit line when a session has no messages.
-
-### Added
-- Search hits carry `evidence`: the matching message (`message_seq`, `role`), a marked excerpt with `excerpt_truncated` and its permalink; `/api/v1/search` reports a real `total` with `page`/`per_page`/`next_page` (`limit` still accepted) and `total_is_partial` for scoped searches, and `lore search` gained `--page` plus the total and an evidence line per hit.
-- Message permalinks: `/session/<id>/m/<seq>` and `/api/v1/sessions/<id>/messages/<seq>` resolve one message with a bounded neighbour window (21 messages) read straight from the v2 rows, with 410 for a message the store does not know.
-
-### Changed
 - `/api/v1/sessions/<id>/messages` is a bounded window now (`page`, `per_page`, `at=<seq>`) and reports the session's real `total`, instead of serialising the whole live session and truncating it.
 
-### Changed
 - Search filters constrain the candidates before the limit: `/api/search`, `/api/v1/search`, the MCP tools `search_history` and `list_sessions` and the v2 FTS and semantic paths apply tool, project, saved-tag and inclusive date filters inside the query, so a query whose best unfiltered hits live in another project, tool or date range still fills its limit. An unparsable date filter is rejected with an explicit error instead of widening the result set.
 
-### Added
-- `lore list --tag` and `lore search --tag`, plus a `tag` parameter on the MCP tools `search_history` and `list_sessions`: the tag filter now matches the user's saved tags/bookmarks (`session_tags`) as well as the LLM-generated index keywords, and the sessions dropdown lists both.
-
-### Changed
 - Markdown rendering reuses one parser per thread (`thread_local_markdown_parser`) instead of building a parser for every conversion: measured 1.37x faster on 1 KB and 1.27x on 10 KB messages, with identical output (cluster of PRs #202-#215).
 
-### Added
-- `lore backup <path>`, `lore backup verify <path>` and `lore restore <path> [--force]` (#161): a bundle is a zip with a format-version marker, a SQLite-consistent snapshot taken with the online-backup API (never a copy of a live WAL database) and a `manifest.json` carrying the schema and applied migration versions, the Lore version, the creation time, one sha256 per member and the row count of every archived table — sessions, messages, the shared FTS index, memory, tags and the other annotations. Verification checks the structure, every checksum, `PRAGMA integrity_check`, the row counts and schema compatibility without restoring; a restore verifies first, refuses an existing store without `--force`, and swaps the snapshot in from a sibling temp file so a failed restore leaves the live store untouched. Bundles carry no credentials: nothing outside the store is read, and provider credentials live in the environment.
-
-### Changed
 - Web search builds snippets and evidence only for the returned page and annotates only the hits that survive the result filters, instead of computing them for a 200-hit window that is thrown away; web search went from 7-15 s to 0.6-2 s with the same top hits.
 - The store check is memoised on the store files' size and mtime, so a search no longer re-hashes every session row on each request (154 ms on the real store), and query embeddings are cached (18 ms -> 0.004 ms for a repeated query).
 - The session page is built from the v2 store (the export second, the live source last) with readability phase 1: one card per agent turn, one row per tool call, tool output folded to ten lines, dates and day separators and a narrower prose column. The research note behind it is `docs/research/2026-11-10-session-view-readability.md`.
 - Session view review follow-ups: injected events (skill bodies, hook feedback, task notifications, system reminders and their echoes) are folded into the current turn instead of being listed as user prompts, an empty tool output is no longer overwritten by a later result, and the cached session build is keyed on the noise rules so a rules change re-renders.
 
 ### Fixed
+
+- CI: the install smoke test's prune step read `~/.lore`, and the Gemini credential test needed the optional SDK.
+
+- The Statistics bar chart was flat (its columns had no height, so the percentage bars collapsed).
+- "At a glance" listed every tool as `tool (394)`: Claude stores the tool name under `name`, not `tool`.
+- Memory entries render as Markdown (escaped first, then sanitised by the nh3 allowlist) instead of raw text, `<placeholders>` stay visible, and the list says "Showing 100 of 500+" instead of "100 entries" next to a count of 500.
+- The search box says "Search all sessions…" and the dashboard button "Search" (they said "Start a new chat" and "New Session"); inline code no longer breaks in the middle of a word.
+
+- The freshness check reads the content-hash stamp and the rows it covers in one read transaction: as two independent statements they could straddle a commit (a sync writing while the reader checked) and report a `StaleStoreError` for a store that was never damaged, which dropped the reader to the legacy JSON path. `store_freshness` and `v2_is_available` now share `store_state()`, and `tests/test_storage_concurrency.py` injects the straddling commit to keep it that way.
+- A provider cache no longer accumulates temp files forever: an entry is written to a hidden `.<key>.<random>.tmp` file and renamed into place, so a `SIGKILL` between the two strands it, and nothing ever removed a cache file the providers did not write. `lore/llm/cache_io.py` sweeps temp files older than an hour, and the four providers call it when they open their cache directory.
+- A bundle import or a restore leaves a store the reader still trusts: `lore bundle import --merge` re-stamps `store_meta.content_hash` and `generated_at` inside the merge transaction (without it the freshness gate rejected the whole store once a bundle was merged, hiding the imported sessions), `--replace` and `lore restore` stamp the installed snapshot instead of keeping the stamp of the moment it was taken (otherwise a newer local `index.json` made the reader serve the archive the import or restore had just replaced). `lore restore` stamps the extracted snapshot before the atomic swap, so a failure still leaves the existing store untouched.
+- Date filters agree across the web UI, the CLI and MCP: a date-only end value covers the whole selected day (sessions on the chosen final day were dropped), timestamps carrying an offset are converted to the local wall clock instead of raising a naive/aware comparison error, and date-only values are anchored in the host's timezone (or an explicit one) through one shared helper.
+
+- The transcript keeps roles and execution states apart: every turn carries its original role in `data-role` and gets a role-specific badge (assistant, Tool result, System, Info) instead of rendering every non-user message as the assistant, and tool state uses one vocabulary (`pending`, `running`, `ok`, `failed`, `cancelled`, `unmatched`, `unknown`) with a distinct chip per state that also survives folding a burst.
+
+- Display normalisation is view-only: the canonical message text is preserved on `original_content` and every render re-derives from it, so repeated normalisation is idempotent and a page load can no longer fold an already folded message. The file-operation and unset-environment-variable summaries keep the lines they fold in a collapsed `details` block, so no line is lost from the view or the export.
+
 - Host export paths resolve inside the container mount: the part of the path after the output directory is re-anchored under the mount, so export path resolution now succeeds for all 12694 of 12694 sessions in the owner's container (previously 0 of 12694) and the session pages render from the export instead of falling back to live extraction.
 - A stale search answer no longer replaces newer hits in the web UI: every request carries a sequence number and is aborted when a newer query starts, so only the newest query paints, an error shows a message instead of an empty list and an empty result says "No matches".
 - `?live=1` no longer re-extracts a tool when the source file is missing: it serves the stored copy with a notice that the source file is no longer on disk (112 s -> 0.10 s).
@@ -151,6 +128,10 @@ The version is the single source of truth in `annuli/__init__.py`.
 - The worker stops on SIGINT/SIGTERM (exit 0) and keeps running after an unexpected error in a pass. Failed jobs retry with a per-job backoff of at least 15 minutes, and a job inside its backoff window is skipped instead of rerunning every pass. The heartbeat is refreshed during long jobs, and reaching the daily summary cap defers the job to the next day.
 - The worker runs embeddings as a budgeted child process (`LORE_WORKER_EMBED_BUDGET`, default 120 s), so its memory is returned after every pass.
 - The worker passes `--output-dir` before the `library` subcommand; the library job had failed in the container with "unrecognized arguments".
+
+### Removed
+
+- Removed: Kimi Code session extractor; the subscription was cancelled 2026-11-29; sessions already in the database stay readable.
 
 ## [2.4.0] - 2026-10-26
 
