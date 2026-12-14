@@ -12,7 +12,7 @@ requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [
-    {name = "André Semek", email = "erdna1982@gmail.com"}
+    {name = "André Semek", email = "webmaster@semek.org"}
 ]
 keywords = ["ai", "chat-history", "session-management", "claude", "gemini", "cursor", "codex", "opencode"]
 classifiers = [

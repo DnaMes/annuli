@@ -7,9 +7,9 @@ import pytest
 from annuli.exporters.index import is_low_quality_title
 
 _BOILERPLATE_TITLES = [
-    "Base directory for this skill: /home/dnames/.agents/skills/using-superpowers",
-    "References are relative to /home/dnames/.agents/skills/using-superpowers. # Shared workflow:",
-    '<skill name=using-superpowers location="/home/dnames/.agents/skills/using-superpowers">',
+    "Base directory for this skill: /home/user/.agents/skills/using-superpowers",
+    "References are relative to /home/user/.agents/skills/using-superpowers. # Shared workflow:",
+    '<skill name=using-superpowers location="/home/user/.agents/skills/using-superpowers">',
     "using-superpowers /using-sup...",
     "# Shared workflow: load skills first",
 ]

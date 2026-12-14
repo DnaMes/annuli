@@ -328,7 +328,7 @@ _RECENT_BUDGET_DIVISOR = 4
 _RECENT_LIMIT = 3
 _RECENT_PROMPT_MAX_LEN = 120
 _RECENT_HEADER = "Recently in this project:"
-_DEFAULT_WEB_URL = "https://annuli.local.erdlabs.com"
+_DEFAULT_WEB_URL = "http://127.0.0.1:5000"
 
 
 def _web_base_url() -> str | None:

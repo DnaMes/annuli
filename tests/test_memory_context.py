@@ -91,8 +91,8 @@ def test_select_excludes_broad_ancestor_scopes(tmp_path, monkeypatch):
 
 
 def test_select_excludes_sibling_project_scope(tmp_path):
-    scope_x = "/home/dnames/projects/x"
-    scope_y = "/home/dnames/projects/y"
+    scope_x = "/home/user/projects/x"
+    scope_y = "/home/user/projects/y"
     add_memory(tmp_path, "fact", "only for x", "body", scope_project=scope_x)
 
     selected = select_context_memories(tmp_path, scope_project=scope_y)

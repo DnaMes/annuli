@@ -289,7 +289,7 @@ def test_display_title_fallback_and_command_name(
             messages=[
                 _msg(
                     Role.USER,
-                    "Base directory for this skill: /home/dnames/.agents/skills/using-superpowers",
+                    "Base directory for this skill: /home/user/.agents/skills/using-superpowers",
                     0,
                 ),
                 _msg(Role.USER, "Wire library titles like the web UI", 1),

@@ -21,9 +21,9 @@ from annuli.storage.reader import recent_project_sessions
 from annuli.storage.summaries import save_summary
 from annuli.storage.writer import v2_db_path, write_sessions
 
-PROJECT = "/home/dnames/projects/demo-app"
+PROJECT = "/home/user/projects/demo-app"
 _T_BASE = datetime(2026, 11, 1, 9, 0, 0, tzinfo=timezone.utc)
-DEFAULT_URL = "https://annuli.local.erdlabs.com"
+DEFAULT_URL = "http://127.0.0.1:5000"
 
 
 @pytest.fixture
@@ -95,7 +95,7 @@ def _add_memory(tmp_path, title: str, body: str) -> None:
 def test_recent_selects_last_three_of_this_project_newest_first(tmp_path, recent_env):
     for day, sid in enumerate(["s1", "s2", "s3", "s4", "s5"], start=1):
         _store_session(tmp_path, sid, day=day, title=f"title {sid}")
-    _store_session(tmp_path, "other", day=9, project="/home/dnames/projects/other")
+    _store_session(tmp_path, "other", day=9, project="/home/user/projects/other")
 
     rows = select_recent_sessions(tmp_path, scope_project=PROJECT)
     assert [r["id"] for r in rows] == ["s5", "s4", "s3"]
