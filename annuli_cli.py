@@ -3042,11 +3042,19 @@ def _run_export_html(args) -> None:
     sys.exit(cmd_export_html(args) or 0)
 
 
+def _run_mcp(args) -> None:
+    """Run annuli-mcp with the words after `annuli mcp` (main() passes them through)."""
+    from annuli.cli.mcp import main as mcp_main
+
+    sys.exit(mcp_main(getattr(args, "mcp_argv", [])))
+
+
 # Single source of truth for command dispatch (#118): every subparser added
 # in main() must have an entry here and vice versa — enforced by
 # tests/test_cli_dispatch.py so the two can never drift apart again.
 COMMANDS = {
     "list": cmd_list,
+    "mcp": _run_mcp,
     "export": cmd_export,
     "export-html": _run_export_html,
     "search": cmd_search,
@@ -3538,6 +3546,11 @@ Examples:
     sync_parser.add_argument("--session-id", help="Sync only a specific session ID")
     sync_parser.add_argument("--project", help="Sync only a specific project")
 
+    # mcp command: main() hands everything after "mcp" to annuli-mcp; this entry is for --help.
+    subparsers.add_parser(
+        "mcp", help="Run the MCP server (same as annuli-mcp; see annuli mcp --help)"
+    )
+
     # run command
     run_parser = subparsers.add_parser("run", help="Run a tool and sync after it exits")
     run_parser.add_argument("tool", help="Tool to run (e.g., codex, claude-code)")
@@ -3833,6 +3846,10 @@ Examples:
 
 def main():
     make_console_safe()
+    if sys.argv[1:2] == ["mcp"]:
+        # argparse would reject annuli-mcp's own flags, so they bypass the parser;
+        # this is what `uvx annuli mcp` (MCP registry) runs.
+        _run_mcp(argparse.Namespace(mcp_argv=sys.argv[2:]))
     parser = build_parser()
     args = parser.parse_args()
 

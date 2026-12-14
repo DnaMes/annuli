@@ -1416,6 +1416,9 @@ options:
 
 ## annuli-mcp
 
+`annuli mcp [flags]` runs the same server with the same flags; it is how the MCP registry
+entry `io.github.DnaMes/annuli` starts it from the PyPI package (`uvx annuli mcp`).
+
 MCP server. Stdio is the default and has no `--help`-driven behaviour to speak of:
 started without flags it speaks JSON-RPC on stdin/stdout and is driven by the MCP
 client. `--http` serves the same tools over streamable HTTP instead. See

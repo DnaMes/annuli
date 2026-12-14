@@ -1,0 +1,30 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.DnaMes/annuli",
+  "title": "Annuli",
+  "description": "Local, searchable archive of your AI coding sessions from Claude Code, Codex, Cursor and more.",
+  "websiteUrl": "https://erdlabs.com/annuli/",
+  "repository": {
+    "url": "https://github.com/DnaMes/annuli",
+    "source": "github"
+  },
+  "version": "2.5.1",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "annuli",
+      "version": "2.5.1",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp"
+        }
+      ]
+    }
+  ]
+}

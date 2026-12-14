@@ -5,6 +5,13 @@ The version is the single source of truth in `annuli/__init__.py`.
 
 ## [Unreleased]
 
+## [2.5.1] - 2026-12-14
+
+### Added
+
+- `annuli mcp` starts the MCP server (same as `annuli-mcp`), so `uvx annuli mcp` works from the PyPI package.
+- `server.json` and a `mcp-registry` job in `publish.yml` list each release in the official MCP registry as `io.github.DnaMes/annuli`.
+
 ### Changed
 
 - Install docs point at PyPI (`pipx install annuli`); 2.5.0 is published there through Trusted Publishing.

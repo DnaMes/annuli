@@ -76,3 +76,35 @@ def test_web_main_invokes_start_web_ui(monkeypatch):
     rc = main(["--host", "127.0.0.1", "--port", "5099"])
     assert rc == 0
     assert captured == {"port": 5099, "host": "127.0.0.1", "debug": False}
+
+
+def test_annuli_mcp_subcommand_forwards_to_mcp_main(monkeypatch):
+    """`annuli mcp ...` (how the MCP registry starts the PyPI package) runs annuli-mcp."""
+    import sys
+
+    import pytest
+
+    import annuli.cli.mcp as mcp_cli
+    import annuli_cli
+
+    seen: list[list[str]] = []
+    monkeypatch.setattr(mcp_cli, "main", lambda argv=None: seen.append(argv) or 0)
+    monkeypatch.setattr(sys, "argv", ["annuli", "mcp", "--http", "--port", "9"])
+    with pytest.raises(SystemExit) as exc:
+        annuli_cli.main()
+    assert exc.value.code == 0
+    assert seen == [["--http", "--port", "9"]]
+
+
+def test_server_json_matches_package_version_and_readme_marker():
+    """The MCP registry rejects a server.json whose name has no README marker on PyPI."""
+    import json
+
+    from annuli import __version__
+
+    root = Path(__file__).resolve().parent.parent
+    server = json.loads((root / "server.json").read_text())
+    assert server["version"] == __version__
+    assert [p["version"] for p in server["packages"]] == [__version__]
+    assert f"<!-- mcp-name: {server['name']} -->" in (root / "README.md").read_text()
+    assert len(server["description"]) <= 100

@@ -1,5 +1,7 @@
 # Annuli
 
+<!-- mcp-name: io.github.DnaMes/annuli -->
+
 [![CI](https://github.com/DnaMes/annuli/actions/workflows/ci.yml/badge.svg)](https://github.com/DnaMes/annuli/actions/workflows/ci.yml)
 [![Install matrix](https://github.com/DnaMes/annuli/actions/workflows/install-matrix.yml/badge.svg)](https://github.com/DnaMes/annuli/actions/workflows/install-matrix.yml)
 [![PyPI](https://img.shields.io/pypi/v/annuli)](https://pypi.org/project/annuli/)
