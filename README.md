@@ -1,62 +1,82 @@
 # Annuli
 
-*annuli* (AN-yoo-lye, like *radii*) is Latin for tree rings: a record of every year kept
-inside a living tree. Renamed from **Lore** on 2026-11-27; the `lore` commands still work.
+[![CI](https://github.com/DnaMes/annuli/actions/workflows/ci.yml/badge.svg)](https://github.com/DnaMes/annuli/actions/workflows/ci.yml)
+[![Install matrix](https://github.com/DnaMes/annuli/actions/workflows/install-matrix.yml/badge.svg)](https://github.com/DnaMes/annuli/actions/workflows/install-matrix.yml)
+[![Release](https://img.shields.io/github/v/release/DnaMes/annuli)](https://github.com/DnaMes/annuli/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](pyproject.toml)
 
-Annuli collects the session histories that AI coding tools already write to disk and
-puts them into one local, searchable archive. It reads Claude Code, Codex, Gemini
-CLI, Cursor and 17 more tools, normalizes their transcripts, and keeps the result
-in SQLite under `~/.annuli`. You can list, search, export and browse that archive in
-a local web UI, or query it over MCP from inside an agent. On top of the archive
-sits a shared memory store: facts, decisions, lessons and links that any of those
-tools can write to and recall later. Everything runs on this machine by default,
-and the source directories are only ever read.
+**Every AI coding session you ever had, in one local archive you can search.**
 
-## Status
+You fixed that bug three weeks ago. Was it in Claude Code, Codex or Cursor, and in which
+project? Annuli reads the session histories your AI coding tools already write to disk,
+puts them into one SQLite archive under `~/.annuli`, and lets you find any prompt, answer
+or code block again: in a web UI, on the command line, or from inside an agent over MCP.
 
-Annuli 2.4.0 is the latest tagged release; `main` carries the work toward 2.5.0. The
-release notes are in [CHANGELOG.md](CHANGELOG.md). `pyproject.toml` declares the
-classifier `Development Status :: 3 - Alpha`.
+![Annuli dashboard: recent sessions from Claude Code, Codex and Gemini CLI across three projects](docs/images/dashboard-dark.png)
 
-Stable, used daily by the maintainer:
+- **21 tools, one archive.** Claude Code, Codex, Gemini CLI, Cursor, GitHub Copilot (VS Code,
+  Visual Studio, CLI), OpenCode, Antigravity, Aider, Pi, Cline, Roo Code, Kilo Code, Goose,
+  Crush, Qwen Code, Zed, Factory Droid, Command Code and Hermes. Sessions stay in the archive
+  when the tool deletes or rotates its own files.
+- **Search that finds the right message.** Full-text search over every message, keyword
+  first, with optional semantic search. A hit opens the session at that exact message.
+- **Pick up where you left off.** Resume a session in its own tool, or hand it to another
+  one: `annuli-session switch` carries the context from Claude Code to Codex or Gemini CLI.
+- **Memory your agents share.** Facts, decisions and lessons that any tool can write and
+  recall later, with the session they came from.
+- **Yours, on your machine.** Annuli only reads the tools' directories and never writes into
+  them. Archive, search, web UI and memory run locally; nothing is sent anywhere unless you
+  run an AI command with a cloud provider and confirm it (see [Privacy](#privacy)).
 
-- install, `annuli sync`, `annuli export`, `annuli list`, `annuli search`, `annuli stats`
-- the local web UI in read mode
-- `annuli check`
+| Search across every tool | Read a session |
+| --- | --- |
+| ![Search overlay with keyword hits from Gemini CLI and Claude Code](docs/images/search-dark.png) | ![A Claude Code session with prompts, answers and a code block](docs/images/session-dark.png) |
+| **Shared memory** | **Light theme** |
+| ![Memory page with a fact, a lesson and a decision](docs/images/memory-light.png) | ![Dashboard in the light theme](docs/images/dashboard-light.png) |
 
-Experimental:
+The screenshots show invented demo data from [`scripts/demo_home.py`](scripts/demo_home.py).
 
-- semantic search, which needs the `semantic` extra
-- the shared memory write tools
-- the AI analysis commands: `analyze`, `knowledge`, `improve`, `summarize`, `format`
-- the MCP write tools
+## Quickstart
 
-Verified on one host only:
-
-- the Docker setup, default stack (`docker compose up -d`): built, started, written to,
-  restarted and read back on one Linux host (Docker Engine 29.9.2). The sources and
-  Traefik overlays are checked for configuration only. The image has no built-in login.
-  The verification log is in [docs/DOCKER.md](docs/DOCKER.md).
-
-## Quickstart (a few minutes, depending on downloads)
-
-Prerequisites: Git, `pipx`, and a `PATH` that includes pipx's binary directory
+Prerequisites: Python 3.11 or newer, Git and [`pipx`](https://pipx.pypa.io/)
 (run `pipx ensurepath` once and restart the shell if needed).
 
 ```bash
 pipx install git+https://github.com/DnaMes/annuli
-annuli --version
-annuli check
-annuli export --all
-annuli list --limit 5
-annuli search "docker"
-annuli-web   # then open http://127.0.0.1:5000
+annuli check            # which AI tools were found on this machine
+annuli export --all     # copy their sessions into the archive
+annuli search "docker"  # search from the terminal
+annuli-web              # browse at http://127.0.0.1:5000
 ```
 
-Annuli is not published on PyPI yet (`pypi.org/pypi/annuli/json` returned 404 on 2026-11-30),
-so the install comes from the Git repository. Other options (uv tool, virtual environment, editable clone)
-are in [docs/INSTALL.md](docs/INSTALL.md); if `annuli check` lists no tools, see
-Troubleshooting below.
+Add `annuli export --all` to a timer or cron job to keep the archive current, or run the
+[worker](#worker). To let Claude Code, Codex or Cursor search your history themselves,
+register the [MCP server](#mcp-server): `annuli-mcp`.
+
+Annuli is not on PyPI yet, so the install comes from the Git repository. Other options
+(uv tool, virtual environment, editable clone, Docker) are in [docs/INSTALL.md](docs/INSTALL.md);
+if `annuli check` lists no tools, see [Troubleshooting](#troubleshooting).
+
+*annuli* (AN-yoo-lye, like *radii*) is Latin for tree rings: a record of every year kept
+inside a living tree. Annuli was called **Lore** until version 2.4; the `lore` commands,
+`LORE_*` variables and `~/.lore` still work.
+
+## Status
+
+Annuli 2.5.0 is the latest release ([CHANGELOG.md](CHANGELOG.md)); `pyproject.toml`
+declares `Development Status :: 4 - Beta`.
+
+Stable, used daily by the maintainer: install, `annuli export`, `list`, `search`, `stats`,
+`check`, and the local web UI.
+
+Experimental: semantic search (the `semantic` extra), the shared memory and MCP write
+tools, and the AI analysis commands (`analyze`, `knowledge`, `improve`, `summarize`,
+`format`).
+
+The Docker setup (`docker compose up -d`) was built, started, written to, restarted and read
+back on one Linux host; the image has no built-in login. The log is in
+[docs/DOCKER.md](docs/DOCKER.md).
 
 ## Supported platforms
 
@@ -342,3 +362,11 @@ with `pytest tests/`; lint and formatting go through `ruff`.
 ## License
 
 MIT. See [LICENSE](LICENSE).
+Copyright (c) 2026 André Semek (erdlabs) and contributors.
+
+The erdlabs logo (shown in `docs/images/social-preview.png`) is not covered by the MIT
+licence; it identifies the publisher and may not be reused for other projects. The tool
+icons in the web UI come from [lobe-icons](https://github.com/lobehub/lobe-icons) (MIT);
+the names and marks belong to their owners, and Annuli is not affiliated with them.
+
+Product page: [erdlabs.com/annuli](https://erdlabs.com/annuli/)
