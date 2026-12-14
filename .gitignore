@@ -40,6 +40,7 @@ toc-verify.js
 *.png
 *.jpg
 *.jpeg
+!docs/images/*.png
 
 # Editor/tool state
 .specstory/
