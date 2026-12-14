@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/DnaMes/annuli/actions/workflows/ci.yml/badge.svg)](https://github.com/DnaMes/annuli/actions/workflows/ci.yml)
 [![Install matrix](https://github.com/DnaMes/annuli/actions/workflows/install-matrix.yml/badge.svg)](https://github.com/DnaMes/annuli/actions/workflows/install-matrix.yml)
+[![PyPI](https://img.shields.io/pypi/v/annuli)](https://pypi.org/project/annuli/)
 [![Release](https://img.shields.io/github/v/release/DnaMes/annuli)](https://github.com/DnaMes/annuli/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](pyproject.toml)
@@ -45,7 +46,7 @@ Prerequisites: Python 3.11 or newer, Git and [`pipx`](https://pipx.pypa.io/)
 (run `pipx ensurepath` once and restart the shell if needed).
 
 ```bash
-pipx install git+https://github.com/DnaMes/annuli
+pipx install annuli
 annuli check            # which AI tools were found on this machine
 annuli export --all     # copy their sessions into the archive
 annuli search "docker"  # search from the terminal
@@ -56,8 +57,8 @@ Add `annuli export --all` to a timer or cron job to keep the archive current, or
 [worker](#worker). To let Claude Code, Codex or Cursor search your history themselves,
 register the [MCP server](#mcp-server): `annuli-mcp`.
 
-Annuli is not on PyPI yet, so the install comes from the Git repository. Other options
-(uv tool, virtual environment, editable clone, Docker) are in [docs/INSTALL.md](docs/INSTALL.md);
+Annuli is on [PyPI](https://pypi.org/project/annuli/); `pipx install git+https://github.com/DnaMes/annuli`
+installs the latest `main` instead. Other options (uv tool, virtual environment, editable clone, Docker) are in [docs/INSTALL.md](docs/INSTALL.md);
 if `annuli check` lists no tools, see [Troubleshooting](#troubleshooting).
 
 *annuli* (AN-yoo-lye, like *radii*) is Latin for tree rings: a record of every year kept
@@ -332,7 +333,7 @@ data in your tool directories is not touched.
 - Port 5000 is busy: start the UI with `annuli-web --port 5001` or set
   `ANNULI_WEB_PORT`. For Docker, use `ANNULI_PORT=5001 docker compose up -d`.
 - Semantic search behaves like keyword search: run `pipx inject annuli fastembed sqlite-vec`,
-  or install the `semantic` extra from the Git repository (there is no PyPI release yet).
+  or reinstall with the extra: `pipx install --force "annuli[semantic]"`.
 
 These match the troubleshooting section of [docs/INSTALL.md](docs/INSTALL.md),
 which gives the longer explanations.

@@ -43,7 +43,7 @@ agent that searches the archive over MCP hands what it reads to its own model pr
   CLI), OpenCode, Antigravity, Aider, Pi, Cline, Roo Code, Kilo Code, Goose, Crush, Qwen
   Code, Zed, Factory Droid, Command Code, Hermes (21)
 - Platforms: Linux, macOS, Windows (CI smoke test on all three, Python 3.11-3.14)
-- Install: `pipx install git+https://github.com/DnaMes/annuli` (PyPI pending)
+- Install: `pipx install annuli` ([PyPI](https://pypi.org/project/annuli/))
 - Interfaces: web UI (`annuli-web`), CLI (`annuli`), MCP server (`annuli-mcp`)
 - Storage: SQLite under `~/.annuli`; Markdown export
 - Licence: MIT
@@ -96,7 +96,7 @@ while. Annuli reads those histories (21 tools so far), keeps them in one SQLite 
 on your machine, and gives you search over every message, a small web UI, and an MCP
 server so the agents can search it too. There is also a shared memory store the agents
 can write facts and decisions into. It is Python, MIT, runs locally, and installs with
-pipx. Feedback on missing tools or formats is very welcome.
+`pipx install annuli`. Feedback on missing tools or formats is very welcome.
 
 **Reddit (r/ClaudeAI, r/ChatGPTCoding) title:**
 I built a local archive that searches all my Claude Code, Codex and Cursor sessions at once

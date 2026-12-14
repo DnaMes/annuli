@@ -48,14 +48,14 @@ Fixes that came out of this matrix in 2.4.0: `annuli` no longer crashes at start
 
 ## Package Distribution
 
-Annuli is not published on PyPI yet: `https://pypi.org/pypi/annuli/json` returned 404 on 2026-11-30, so the name is free but there is no release. Install it directly from its Git repository.
+Annuli is published on PyPI as [`annuli`](https://pypi.org/project/annuli/) since 2.5.0 (2026-12-14), through Trusted Publishing from `.github/workflows/publish.yml`. Every command below also works with `git+https://github.com/DnaMes/annuli` in place of `annuli` to install the latest `main`.
 
 ### Recommended: pipx
 
 Using `pipx` installs Annuli into an isolated environment and exposes its command-line entry points:
 
 ```bash
-pipx install git+https://github.com/DnaMes/annuli
+pipx install annuli
 ```
 
 ### Alternative: uv tool
@@ -63,7 +63,7 @@ pipx install git+https://github.com/DnaMes/annuli
 If you use `uv`, install Annuli via `uv tool`:
 
 ```bash
-uv tool install git+https://github.com/DnaMes/annuli
+uv tool install annuli
 ```
 
 ### Alternative: Virtual Environment
@@ -72,7 +72,7 @@ To install into a dedicated Python virtual environment. Linux and macOS (POSIX):
 
 ```bash
 python3 -m venv ~/.venvs/annuli
-~/.venvs/annuli/bin/python -m pip install git+https://github.com/DnaMes/annuli
+~/.venvs/annuli/bin/python -m pip install annuli
 ```
 
 You can then add `~/.venvs/annuli/bin` to your `PATH` or invoke the binaries directly.
@@ -81,7 +81,7 @@ Windows PowerShell:
 
 ```powershell
 python -m venv $HOME\.venvs\annuli
-& "$HOME\.venvs\annuli\Scripts\python.exe" -m pip install git+https://github.com/DnaMes/annuli
+& "$HOME\.venvs\annuli\Scripts\python.exe" -m pip install annuli
 ```
 
 You can then add `$HOME\.venvs\annuli\Scripts` to your `PATH` or invoke the binaries directly.
@@ -117,7 +117,7 @@ pipx inject annuli fastembed sqlite-vec
 Or install with the extra from the Git repository in one step:
 
 ```bash
-pipx install "annuli[semantic] @ git+https://github.com/DnaMes/annuli"
+pipx install "annuli[semantic]"
 ```
 
 *Note: the `pipx` commands in this section were NOT VERIFIED by running them in this environment.*
@@ -149,21 +149,19 @@ The `annuli check` command is read-only. It inspects configured directories for 
 
 ## Upgrading
 
-A plain repeated install is not a reliable upgrade, and neither is `pipx upgrade annuli`: it runs `pip install --upgrade` by package name (verified from `pipx upgrade --help`, pipx 1.15.0), which would resolve `annuli` against PyPI, where there is no release yet (and where a future, unrelated `annuli` upload could shadow it).
-
-For a `pipx` install, re-run the install with `--force` (flag verified from `pipx install --help`), or reinstall with the options of the original install (verified from `pipx reinstall --help`):
+For a `pipx` install from PyPI:
 
 ```bash
-pipx install --force git+https://github.com/DnaMes/annuli
-# or
-pipx reinstall annuli
+pipx upgrade annuli
 ```
 
-For a `pip` install from Git:
+For a `pip` install:
 
 ```bash
-pip install --upgrade --force-reinstall git+https://github.com/DnaMes/annuli
+pip install --upgrade annuli
 ```
+
+An install from Git (`git+https://github.com/DnaMes/annuli`) does not follow PyPI releases; re-run it with `pipx install --force git+https://github.com/DnaMes/annuli` to move to the latest `main`.
 
 Existing databases, exported sessions, and cache files stored under `~/.annuli` are preserved during upgrades.
 
@@ -201,7 +199,7 @@ rm -rf ~/.annuli
    The web interface defaults to port 5000. If port 5000 is occupied by another process, start the server on a different port using `--port` (for example, `annuli-web --port 5001`) or set the `ANNULI_WEB_PORT` environment variable.
 
 6. Semantic search unavailable
-   If semantic vector search does not return results or degrades to keyword matching, the `fastembed` and `sqlite-vec` libraries are missing. Run `pipx inject annuli fastembed sqlite-vec`, or install the `semantic` extra from the Git repository as shown above. Do not use `pip install "annuli[semantic]"`: there is no PyPI release, so that command fails or installs an unrelated package.
+   If semantic vector search does not return results or degrades to keyword matching, the `fastembed` and `sqlite-vec` libraries are missing. Run `pipx inject annuli fastembed sqlite-vec`, or install the extra with `pipx install --force "annuli[semantic]"`.
 
 ## Related Documentation
 

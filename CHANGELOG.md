@@ -5,6 +5,10 @@ The version is the single source of truth in `annuli/__init__.py`.
 
 ## [Unreleased]
 
+### Changed
+
+- Install docs point at PyPI (`pipx install annuli`); 2.5.0 is published there through Trusted Publishing.
+
 ## [2.5.0] - 2026-12-14
 
 First release under the name **Annuli** (formerly Lore). The `lore*` commands, `LORE_*` variables and `~/.lore` keep working.
