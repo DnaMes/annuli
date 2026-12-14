@@ -79,4 +79,11 @@ jobs:
             "$archive"
           tar xzf "$archive" mcp-publisher
       - run: ./mcp-publisher login github-oidc
-      - run: ./mcp-publisher publish
+      - name: Publish (retries while PyPI metadata propagates)
+        run: |
+          for attempt in 1 2 3 4 5; do
+            ./mcp-publisher publish && exit 0
+            echo "attempt $attempt failed, retrying in 30 s"
+            sleep 30
+          done
+          exit 1
