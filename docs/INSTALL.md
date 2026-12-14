@@ -114,7 +114,7 @@ To add the `semantic` extra to a `pipx`-managed installation:
 pipx inject annuli fastembed sqlite-vec
 ```
 
-Or install with the extra from the Git repository in one step:
+Or install with the extra in one step:
 
 ```bash
 pipx install "annuli[semantic]"
