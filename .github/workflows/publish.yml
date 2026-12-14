@@ -20,7 +20,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Tag matches version
-        run: test "${GITHUB_REF_NAME#v}" = "$(sed -n 's/^__version__ = \"\(.*\)\"/\1/p' annuli/__init__.py)"
+        run: |
+          python - <<'PY'
+          import ast, os, sys
+          tree = ast.parse(open("annuli/__init__.py", encoding="utf-8").read())
+          version = next(n.value.value for n in tree.body if isinstance(n, ast.Assign)
+                         and getattr(n.targets[0], "id", "") == "__version__")
+          tag = os.environ["GITHUB_REF_NAME"]
+          sys.exit(0 if version and tag == f"v{version}" else f"tag {tag} != v{version}")
+          PY
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
