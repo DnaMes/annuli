@@ -26,8 +26,10 @@ or code block again: in a web UI, on the command line, or from inside an agent o
 - **Memory your agents share.** Facts, decisions and lessons that any tool can write and
   recall later, with the session they came from.
 - **Yours, on your machine.** Annuli only reads the tools' directories and never writes into
-  them. Archive, search, web UI and memory run locally; nothing is sent anywhere unless you
-  run an AI command with a cloud provider and confirm it (see [Privacy](#privacy)).
+  them. Archive, search, web UI and memory run locally; Annuli itself sends nothing anywhere
+  unless you run one of its AI commands with a cloud provider and confirm it. An agent that
+  searches the archive over MCP passes what it reads to its own model provider, like any
+  other file it opens (see [Privacy](#privacy)).
 
 | Search across every tool | Read a session |
 | --- | --- |

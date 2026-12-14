@@ -34,8 +34,9 @@ decisions and lessons that any of your agents can write and recall later, each l
 the session it came from. The same archive is available to agents through an MCP server,
 so Claude Code or Codex can look up how a problem was solved last time.
 
-Everything runs locally. A provider sees session text only when you run one of the
-optional AI commands with a cloud provider and confirm it with `--allow-cloud`.
+Everything runs locally. Annuli sends session text to a provider only when you run one
+of its optional AI commands with a cloud provider and confirm it with `--allow-cloud`. An
+agent that searches the archive over MCP hands what it reads to its own model provider.
 
 **Facts block:**
 - Tools: Claude Code, Codex, Gemini CLI, Cursor, GitHub Copilot (VS Code, Visual Studio,
@@ -78,8 +79,10 @@ Ein gemeinsamer Speicher hält Fakten, Entscheidungen und Lektionen fest, die al
 schreiben und später abrufen können, jeweils mit Verweis auf die Sitzung, aus der sie
 stammen. Über den MCP-Server steht dasselbe Archiv auch Agenten zur Verfügung.
 
-Alles läuft lokal. Ein Anbieter sieht Sitzungstext nur, wenn einer der optionalen
-KI-Befehle mit einem Cloud-Anbieter aufgerufen und mit `--allow-cloud` bestätigt wird.
+Alles läuft lokal. Annuli selbst schickt Sitzungstext nur dann an einen Anbieter, wenn
+einer der optionalen KI-Befehle mit einem Cloud-Anbieter aufgerufen und mit
+`--allow-cloud` bestätigt wird. Ein Agent, der das Archiv per MCP durchsucht, gibt das
+Gelesene an seinen eigenen Modellanbieter weiter.
 
 ## Launch drafts (the maintainer posts these, not an agent)
 

@@ -14,10 +14,13 @@ permissions:
 
 jobs:
   build:
-    if: vars.PYPI_PUBLISH == 'true'
+    # Only release tags publish; the tag must match the package version.
+    if: vars.PYPI_PUBLISH == 'true' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Tag matches version
+        run: test "${GITHUB_REF_NAME#v}" = "$(sed -n 's/^__version__ = \"\(.*\)\"/\1/p' annuli/__init__.py)"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"

@@ -18,6 +18,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shlex
 import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
@@ -285,7 +286,14 @@ if __name__ == "__main__":
     if len(sys.argv) != 2:
         sys.exit(__doc__)
     target = Path(sys.argv[1]).expanduser().resolve()
-    if target.exists() and any(target.iterdir()):
-        sys.exit(f"Refusing to write into non-empty {target}")
+    if target.exists() and (not target.is_dir() or any(target.iterdir())):
+        sys.exit(f"Refusing to write into {target}: not an empty directory")
     populate(target)
-    print(f"Demo archive ready: HOME={target} annuli-web --port 5077")
+    env = " ".join(
+        f"{k}={shlex.quote(v)}"
+        for k, v in isolated_env(target).items()
+        if k in ("HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME")
+    )
+    print(
+        f"Demo archive ready. Browse it with:\n  env -u ANNULI_HOME -u LORE_HOME {env} annuli-web --port 5077"
+    )

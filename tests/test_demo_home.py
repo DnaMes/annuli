@@ -3,6 +3,7 @@
 """The demo HOME behind the README screenshots must stay readable by the real extractors."""
 
 import importlib.util
+import os
 from collections import Counter
 from pathlib import Path
 
@@ -23,7 +24,10 @@ def _load_demo():
 
 def test_demo_sessions_are_found_with_their_projects(tmp_path, monkeypatch):
     demo = _load_demo()
-    monkeypatch.setenv("HOME", str(tmp_path))
+    for key in [k for k in os.environ if k.startswith(("ANNULI_", "LORE_"))]:
+        monkeypatch.delenv(key)
+    for key, value in demo.isolated_env(tmp_path).items():
+        monkeypatch.setenv(key, value)
     demo.build(tmp_path)
 
     found = [
