@@ -192,6 +192,14 @@ stays disabled until `ANNULI_MCP_ALLOW_SUMMARIZE=1` is set.
 Registration examples for Claude Code, Codex and Cursor, plus the full tool table,
 are in [docs/MCP.md](docs/MCP.md).
 
+Annuli is listed in the [official MCP registry](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.DnaMes/annuli)
+as `io.github.DnaMes/annuli` (`uvx annuli mcp`), on
+[Glama](https://glama.ai/mcp/servers/DnaMes/annuli), where you can browse its tools, check its
+quality score and try it in the [MCP Inspector](https://glama.ai/mcp/inspector), and on
+[mcpservers.org](https://mcpservers.org/servers/dnames/annuli).
+
+[![annuli MCP server on Glama](https://glama.ai/mcp/servers/DnaMes/annuli/badge)](https://glama.ai/mcp/servers/DnaMes/annuli)
+
 ## Shared memory
 
 `annuli memory add`, `search`, `context`, `import-claude` and `dedupe` drive the
