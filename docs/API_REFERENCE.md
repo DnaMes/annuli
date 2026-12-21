@@ -445,7 +445,9 @@ curl 'http://127.0.0.1:5000/api/v1/sessions/session-1'
 
 Query params:
 
-- `limit`: optional, default `500`, max `5000`
+- `per_page` (or legacy `limit`): optional, default `200`, max `1000`
+- `page`: optional 1-based page
+- `at`: optional message seq; returns the window around it
 
 Example:
 

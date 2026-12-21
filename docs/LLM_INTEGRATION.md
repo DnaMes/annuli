@@ -446,13 +446,14 @@ Create `~/.annuli/config.json`:
 
 ## Timeouts
 
-`LLMConfig` defaults to 60 s per call. The two hosted providers wait longer
-because they need it: **jev** walks a delegate lane chain (default **180 s**)
-and **openrouter** talks to a free-tier endpoint (default **90 s**).
+`LLMConfig` defaults to 60 s per call. The hosted providers wait longer
+because they need it: **jev** walks a delegate lane chain (default **180 s**),
+**openrouter** talks to a free-tier endpoint (default **90 s**) and
+**openai-compatible** points at an arbitrary server (default **90 s**).
 
-`ANNULI_LLM_TIMEOUT` (integer seconds) overrides both — and only those two;
-`gemini` and `ollama` keep their defaults so a global variable never changes a
-local setup. An explicit `timeout=` argument passed to `get_provider()` wins
+`ANNULI_LLM_TIMEOUT` (integer seconds) overrides those three hosted defaults
+only; `gemini` and `ollama` keep their defaults so a global variable never
+changes a local setup. An explicit `timeout=` argument passed to `get_provider()` wins
 over the env var. An unparsable value (empty, `0`, negative, `soon`) is ignored
 with a warning on stderr and the provider default applies.
 
@@ -677,8 +678,9 @@ not as failure).
   carry transcripts). `cache_identity()` still covers the whole request —
   provider, model, auth mode, timeout, execution policy and the resolved CLI version
   — so two adapters can never answer for each other.
-- **CLI `--provider` choice lists**: `annuli analyze|knowledge|summarize|format
-  --provider` still enumerates `gemini`, `jev`, `ollama`, `openrouter`. The adapters
-  are reachable through `get_provider()` and `ANNULI_LLM_PROVIDER` (e.g. `annuli
-  improve`); adding them to every command's choice list is a separate CLI change.
+- **`antigravity-cli` in the CLI `--provider` choice lists**: `annuli
+  analyze|knowledge|summarize|format --provider` enumerate `claude-cli`,
+  `codex-cli`, `gemini`, `gemini-cli`, `jev`, `ollama`, `openai-compatible` and
+  `openrouter`, but not `antigravity-cli`; that one stays reachable through
+  `get_provider()` and `ANNULI_LLM_PROVIDER` (e.g. `annuli improve`).
 
