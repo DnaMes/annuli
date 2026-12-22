@@ -1935,6 +1935,25 @@ def cmd_message_fts(args):
     return 0
 
 
+def cmd_compact_revisions(args):
+    """Store superseded copies of grown transcripts as references (lossless, resumable)."""
+    from annuli.storage import v2_db_path
+    from annuli.storage.schema import open_v2_connection
+    from annuli.storage.source_revisions import compact_revisions
+
+    db = v2_db_path(Path(args.output_dir).expanduser())
+    if not db.exists():
+        print("No index found. Run 'annuli export --all' first.")
+        return 1
+    conn = open_v2_connection(db)
+    try:
+        converted, freed = compact_revisions(conn, budget_seconds=args.budget)
+    finally:
+        conn.close()
+    print(f"Converted {converted} revisions, {freed / 1e6:.1f} MB freed for reuse in the index.")
+    return 0
+
+
 def cmd_stats(args):
     """Show statistics."""
     output_dir = Path(args.output_dir).expanduser()
@@ -3079,6 +3098,7 @@ COMMANDS = {
     "mv": cmd_mv,
     "embed-messages": cmd_embed_messages,
     "message-fts": cmd_message_fts,
+    "compact-revisions": cmd_compact_revisions,
     "analyze": cmd_analyze,
     "knowledge": cmd_knowledge,
     "improve": cmd_improve,
@@ -3621,6 +3641,17 @@ Examples:
         type=float,
         default=None,
         help="Seconds of indexing work, stopping after the batch that exhausts it (default: all)",
+    )
+
+    compact_parser = subparsers.add_parser(
+        "compact-revisions",
+        help="Store superseded copies of grown transcripts as references (once, after an upgrade)",
+    )
+    compact_parser.add_argument(
+        "--budget",
+        type=float,
+        default=None,
+        help="Seconds of work, stopping after the source that exhausts it (default: all)",
     )
 
     # analyze command - LLM-powered statistics

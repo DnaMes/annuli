@@ -42,8 +42,8 @@ Table `source_revisions` (migration 19):
 | `source_path` | absolute path at capture time |
 | `content_sha256` | sha256 of the **uncompressed** bytes |
 | `byte_size` | uncompressed size |
-| `encoding` | `zlib` (always, so the archive stays compact) |
-| `content` | the compressed raw bytes |
+| `encoding` | `zlib`, or `prefix` (schema 30) when a later revision starts with these bytes |
+| `content` | the compressed raw bytes; for `prefix` the `content_sha256` of the longer revision of the same source |
 | `source_mtime_ns`, `source_inode` | stat of the file at capture time |
 | `revision_seq` | 1, 2, 3 … per `source_identity`, monotonic |
 | `captured_at` | UTC ISO timestamp |
@@ -53,7 +53,7 @@ Table `source_revisions` (migration 19):
 
 Uniqueness: `(source_identity, content_sha256)`. Re-capturing identical bytes is
 a no-op that returns the existing row; different bytes insert the next
-`revision_seq` and leave the old revision intact.
+`revision_seq` and leave the old revision readable, byte for byte.
 
 `source_artifacts` holds non-primary material of a revision (attachments,
 undecodable blobs, task artefacts), keyed by `(revision_id, artifact_key)` with

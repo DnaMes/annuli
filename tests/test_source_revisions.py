@@ -8,6 +8,7 @@ separate revision, and refuse credential material. Contract:
 
 from __future__ import annotations
 
+import zlib
 from datetime import datetime
 
 import pytest
@@ -20,6 +21,7 @@ from annuli.storage.source_revisions import (
     capture_artifact,
     capture_session_source,
     capture_source_revision,
+    compact_revisions,
     get_source_revision,
     is_credential_source,
     read_source_revision,
@@ -366,3 +368,77 @@ def test_source_identity_is_stable_and_namespaced(tmp_path):
     )
     assert identity == source_identity_for("codex", tmp_path / "a.jsonl")
     assert source_revisions.media_type_for("x.JSONL") == "jsonl"
+
+
+# ---------------------------------------------------------------------------
+# append-only growth: a superseded revision is stored as a prefix reference
+# ---------------------------------------------------------------------------
+
+
+def _capture(conn, tmp_path, content, name="grow.jsonl"):
+    return capture_source_revision(
+        conn, tool="claude-code", source_path=tmp_path / name, content=content
+    ).revision_id
+
+
+def _encodings(conn):
+    return [r[0] for r in conn.execute("SELECT encoding FROM source_revisions ORDER BY id")]
+
+
+def test_grown_file_keeps_one_full_copy_and_every_revision_readable(tmp_path):
+    conn = _db(tmp_path)
+    versions = [b"line\n" * n for n in (1, 2, 5, 9)]
+    ids = [_capture(conn, tmp_path, v) for v in versions]
+
+    assert _encodings(conn) == ["prefix", "prefix", "prefix", "zlib"]
+    assert [read_source_revision(conn, i) for i in ids] == versions
+
+
+def test_rewritten_or_truncated_file_keeps_the_old_bytes(tmp_path):
+    conn = _db(tmp_path)
+    versions = [b"aaaa", b"bbbbbb", b"bbb"]
+    ids = [_capture(conn, tmp_path, v) for v in versions]
+
+    assert _encodings(conn) == ["zlib", "zlib", "zlib"]
+    assert [read_source_revision(conn, i) for i in ids] == versions
+
+
+def test_missing_base_is_an_error_not_wrong_bytes(tmp_path):
+    conn = _db(tmp_path)
+    first = _capture(conn, tmp_path, b"a")
+    second = _capture(conn, tmp_path, b"ab")
+    conn.execute("DELETE FROM source_revisions WHERE id = ?", (second,))
+
+    with pytest.raises(ValueError, match="base"):
+        read_source_revision(conn, first)
+
+
+def test_compact_revisions_converts_an_existing_store_losslessly(tmp_path):
+    conn = _db(tmp_path)
+    versions = [b"x", b"xy", b"other", b"other+", b"other+more"]
+    ids = [_capture(conn, tmp_path, v) for v in versions]
+    for rid, content in zip(ids, versions):  # what a store from before this change holds
+        conn.execute(
+            "UPDATE source_revisions SET encoding = 'zlib', content = ? WHERE id = ?",
+            (zlib.compress(content), rid),
+        )
+
+    converted, freed = compact_revisions(conn)
+
+    assert converted == 3 and freed != 0
+    assert _encodings(conn) == ["prefix", "zlib", "prefix", "prefix", "zlib"]
+    assert [read_source_revision(conn, i) for i in ids] == versions
+    assert compact_revisions(conn) == (0, 0)
+
+
+def test_compact_revisions_leaves_a_corrupt_base_alone(tmp_path):
+    conn = _db(tmp_path)
+    _capture(conn, tmp_path, b"x")
+    _capture(conn, tmp_path, b"yz")
+    # The newest row's bytes start with the older ones but are not what its checksum says.
+    conn.execute(
+        "UPDATE source_revisions SET content = ? WHERE revision_seq = 2", (zlib.compress(b"xz"),)
+    )
+
+    assert compact_revisions(conn) == (0, 0)
+    assert _encodings(conn) == ["zlib", "zlib"]

@@ -7,6 +7,11 @@ input used to be gone. This module stores that input: one row per
 and its decode status. Writes are append-only — a new checksum becomes a new
 revision, never an overwrite.
 
+Transcripts grow at the end, so a full copy per sync grows quadratically. When a
+new revision starts with the bytes of the previous one, the previous row keeps its
+metadata and checksum but stores only a reference (``encoding='prefix'``, content =
+checksum of the longer revision); its bytes are the first ``byte_size`` bytes of that one.
+
 Contract: ``docs/superpowers/specs/2026-10-26-source-revision-and-identity-design.md``.
 """
 
@@ -14,6 +19,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import time
 import zlib
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -211,10 +217,12 @@ def capture_source_revision(
             content_sha256=digest,
         )
 
-    next_seq = conn.execute(
-        "SELECT COALESCE(MAX(revision_seq), 0) + 1 FROM source_revisions WHERE source_identity = ?",
+    previous = conn.execute(
+        "SELECT id, revision_seq, byte_size, content_sha256 FROM source_revisions "
+        "WHERE source_identity = ? ORDER BY revision_seq DESC LIMIT 1",
         (identity,),
-    ).fetchone()[0]
+    ).fetchone()
+    next_seq = int(previous["revision_seq"]) + 1 if previous is not None else 1
     compressed = zlib.compress(content, 6)
     cursor = conn.execute(
         """
@@ -240,6 +248,9 @@ def capture_source_revision(
             media_type_for(path),
         ),
     )
+    # After the insert: an interruption in between only leaves one full copy too many.
+    if previous is not None and _is_prefix(previous, content):
+        _store_as_prefix(conn, int(previous["id"]), digest)
     return CaptureResult(
         status="created",
         revision_id=int(cursor.lastrowid),
@@ -247,6 +258,64 @@ def capture_source_revision(
         decode_status=decode_status,
         content_sha256=digest,
     )
+
+
+def _is_prefix(row, content: bytes) -> bool:
+    """True when ``content`` starts with the bytes of revision ``row`` (by checksum)."""
+    size = int(row["byte_size"])
+    return size < len(content) and _checksum(content[:size]) == row["content_sha256"]
+
+
+def _store_as_prefix(conn, revision_id: int, base_sha256: str) -> None:
+    # The base is named by checksum: ids and revision_seq change on a bundle import.
+    conn.execute(
+        "UPDATE source_revisions SET encoding = 'prefix', content = ? WHERE id = ?",
+        (base_sha256.encode("ascii"), revision_id),
+    )
+
+
+def compact_revisions(conn, *, budget_seconds: Optional[float] = None) -> tuple[int, int]:
+    """Turn full copies stored before prefix references existed into references.
+
+    Returns ``(revisions converted, content bytes freed)``. Lossless: a row is converted
+    only when the longer revision matches its own checksum and starts with bytes that
+    match the row's checksum. One transaction per source, so it is resumable.
+    """
+    deadline = time.monotonic() + budget_seconds if budget_seconds else None
+    converted = freed = 0
+    identities = conn.execute(
+        "SELECT source_identity FROM source_revisions WHERE encoding = 'zlib' "
+        "GROUP BY source_identity HAVING COUNT(*) > 1"
+    ).fetchall()
+    for (identity,) in identities:
+        if deadline is not None and time.monotonic() >= deadline:
+            break
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            rows = conn.execute(
+                "SELECT id, byte_size, content_sha256, LENGTH(content) AS stored "
+                "FROM source_revisions WHERE source_identity = ? AND encoding = 'zlib' "
+                "ORDER BY revision_seq DESC",
+                (identity,),
+            ).fetchall()
+            base: Optional[bytes] = None
+            base_sha = ""
+            for row in rows:
+                if base is not None and _is_prefix(row, base):
+                    _store_as_prefix(conn, int(row["id"]), base_sha)
+                    converted += 1
+                    freed += int(row["stored"]) - len(base_sha)
+                    continue
+                base = read_source_revision(conn, int(row["id"]))
+                base_sha = row["content_sha256"]
+                if base is not None and _checksum(base) != base_sha:
+                    logger.warning("Revision %s does not match its checksum", row["id"])
+                    base = None
+            conn.execute("COMMIT")
+        except BaseException:
+            conn.execute("ROLLBACK")
+            raise
+    return converted, freed
 
 
 def capture_session_source(
@@ -299,10 +368,23 @@ def capture_session_source(
 def read_source_revision(conn, revision_id: int) -> Optional[bytes]:
     """Return the exact bytes captured for ``revision_id`` (``None`` if unknown)."""
     row = conn.execute(
-        "SELECT content, encoding FROM source_revisions WHERE id = ?", (revision_id,)
+        "SELECT source_identity, byte_size, content, encoding FROM source_revisions WHERE id = ?",
+        (revision_id,),
     ).fetchone()
     if row is None:
         return None
+    size = int(row["byte_size"])
+    if row["encoding"] == "prefix":
+        # Every base is longer than its prefix, so the chain ends.
+        while row["encoding"] == "prefix":
+            row = conn.execute(
+                "SELECT source_identity, content, encoding FROM source_revisions "
+                "WHERE source_identity = ? AND content_sha256 = ?",
+                (row["source_identity"], bytes(row["content"]).decode("ascii")),
+            ).fetchone()
+            if row is None:
+                raise ValueError(f"revision {revision_id}: its base revision is missing")
+        return zlib.decompress(row["content"])[:size]
     if row["encoding"] == "zlib":
         return zlib.decompress(row["content"])
     return bytes(row["content"])

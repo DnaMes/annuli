@@ -1047,6 +1047,26 @@ options:
                    exhausts it (default: all)
 ```
 
+## compact-revisions
+
+Convert the full copies of growing transcripts that versions before schema 30 stored on
+every sync into references to the longer copy. Lossless: a copy is converted only when
+its checksum matches the start of the later revision. New syncs do this by themselves,
+so run it once after the upgrade. It is resumable. The freed space is reused inside the
+index; the file itself does not shrink. Do not run a plain `VACUUM` to shrink it: that can
+renumber the sqlite-vec chunk tables and break semantic search.
+
+Mode: updates `source_revisions` rows inside the v2 SQLite store.
+
+```text
+usage: annuli compact-revisions [-h] [--budget BUDGET]
+
+options:
+  -h, --help       show this help message and exit
+  --budget BUDGET  Seconds of work, stopping after the source that exhausts it
+                   (default: all)
+```
+
 ## analyze
 
 Generate AI-powered statistics and insights.

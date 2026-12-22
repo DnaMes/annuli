@@ -616,6 +616,13 @@ MIGRATIONS: List[Tuple[int, str, str]] = [
         COMMIT;
         """,
     ),
+    (
+        30,
+        "source revisions may be stored as a prefix of a later one",
+        # No DDL: ``source_revisions.encoding`` gains the value 'prefix'. The version
+        # bump makes an older Annuli refuse a bundle or backup it would misread.
+        "SELECT 1;",
+    ),
 ]
 
 

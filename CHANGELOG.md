@@ -5,6 +5,13 @@ The version is the single source of truth in `annuli/__init__.py`.
 
 ## [Unreleased]
 
+### Fixed
+
+- The index no longer stores a full copy of a growing transcript on every sync. A
+  superseded revision that the next one starts with is kept as a reference; every
+  revision stays readable byte for byte. Run `annuli compact-revisions` once to convert
+  an existing store (schema 30; older versions refuse its bundles and backups).
+
 ## [2.5.1] - 2026-12-14
 
 ### Added
