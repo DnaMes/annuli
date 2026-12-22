@@ -89,3 +89,37 @@ def test_cmd_search_no_results_message(tmp_path, capsys, monkeypatch):
     annuli_cli.cmd_search(_argns(query="zzznomatchzzz", output_dir=str(tmp_path)))
     out = capsys.readouterr().out
     assert "No results found" in out
+
+
+def test_cmd_search_quality_filter_fills_page_from_later_raw_hits(tmp_path, monkeypatch, capsys):
+    """A raw page of only quality-filtered hits must not hide later passing hits (AB#461)."""
+    import annuli_cli
+
+    def _hit(sid, messages, prompts):
+        return {
+            "session": {
+                "tool": "codex",
+                "title": f"Hit {sid}",
+                "id": sid,
+                "created": "2026-01-01",
+                "messages": messages,
+                "prompts": prompts,
+                "origin": "interactive",
+            },
+            "score": 1.0,
+        }
+
+    hits = [_hit(f"thin{i:03d}", 1, 0) for i in range(25)] + [_hit("good0001", 6, 3)]
+
+    def fake_search_index(index_path, query, deleted, *, limit=50, offset=0, **kwargs):
+        return hits[offset : offset + limit]
+
+    monkeypatch.setattr("annuli.services.index.search_index", fake_search_index)
+    monkeypatch.setattr("annuli.services.index.count_index_hits", lambda *a, **k: len(hits))
+    monkeypatch.setenv("ANNULI_VIEW_PROFILE", "relaxed")
+    (tmp_path / "index.json").write_text("{}", encoding="utf-8")
+    annuli_cli.cmd_search(_argns(query="anything", output_dir=str(tmp_path), page=1, tag=None))
+    out = capsys.readouterr().out
+
+    assert "Hit good0001" in out
+    assert "Found 1 result" in out

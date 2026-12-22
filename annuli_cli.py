@@ -1582,6 +1582,7 @@ def cmd_sync(args):
     export_paths = {}
     export_failed = 0
     extractor_failed = 0
+    failed_tools: set[str] = set()
     failed_sources: list[tuple[str, str, str]] = []
 
     for extractor in extractors:
@@ -1614,6 +1615,7 @@ def cmd_sync(args):
                     print(f"  Error exporting {session.session_id}: {e}", file=sys.stderr)
         except Exception as e:
             extractor_failed += 1
+            failed_tools.add(extractor.tool.value)
             failed_sources.append(
                 (extractor.tool.value, f"(extractor: {extractor.tool.value})", str(e))
             )
@@ -1629,8 +1631,11 @@ def cmd_sync(args):
         try:
             all_sessions.extend(extractor.extract_sessions())
         except Exception as e:
-            if extractor not in extractors:
+            # Keep this run's captures so the rebuilt index still lists them.
+            all_sessions.extend(s for s in sessions if s.tool == extractor.tool)
+            if extractor.tool.value not in failed_tools:
                 extractor_failed += 1
+                failed_tools.add(extractor.tool.value)
                 failed_sources.append(
                     (extractor.tool.value, f"(extractor: {extractor.tool.value})", str(e))
                 )
@@ -1823,6 +1828,41 @@ def _print_message_search(output_dir, args):
         print()
 
 
+def _search_quality_page(index_path, args, deleted, profile, page, per_page):
+    """Return ``(page_results, total)`` for a search under a quality view profile.
+
+    Quality is judged per hit, so filtering one raw page at a time can leave a
+    page empty while later hits pass. Scan the raw hits in batches instead and
+    slice the passing ones. ponytail: scans every hit for an exact total; move
+    the filter into the store query if large archives make this slow.
+    """
+    from annuli.services.index import search_index
+    from annuli.services.quality import evaluate_session_quality
+
+    batch = 200
+    kept: list[dict] = []
+    offset = 0
+    while True:
+        raw = search_index(
+            index_path,
+            args.query,
+            deleted,
+            tool=args.tool,
+            project=args.project,
+            include_automated=_include_automated(args),
+            limit=batch,
+            offset=offset,
+        )
+        kept.extend(
+            r for r in raw if evaluate_session_quality(r["session"], profile=profile) is None
+        )
+        if len(raw) < batch:
+            break
+        offset += batch
+    start = (page - 1) * per_page
+    return kept[start : start + per_page], len(kept)
+
+
 def cmd_search(args):
     """Search across sessions."""
     output_dir = Path(args.output_dir).expanduser()
@@ -1846,44 +1886,38 @@ def cmd_search(args):
         print("Error: --page must be 1 or higher", file=sys.stderr)
         return 1
     per_page = 20
+    profile = _quality_profile(args)
     try:
-        results = search_index(
-            index_path,
-            args.query,
-            deleted,
-            tool=args.tool,
-            project=args.project,
-            include_automated=_include_automated(args),
-            tag=getattr(args, "tag", None) or None,
-            limit=per_page,
-            offset=(page - 1) * per_page,
-        )
-        from annuli.services.index import count_index_hits
+        if profile != "all" and not getattr(args, "tag", None):
+            results, total = _search_quality_page(
+                index_path, args, deleted, profile, page, per_page
+            )
+        else:
+            results = search_index(
+                index_path,
+                args.query,
+                deleted,
+                tool=args.tool,
+                project=args.project,
+                include_automated=_include_automated(args),
+                tag=getattr(args, "tag", None) or None,
+                limit=per_page,
+                offset=(page - 1) * per_page,
+            )
+            from annuli.services.index import count_index_hits
 
-        total = count_index_hits(
-            index_path,
-            args.query,
-            deleted,
-            tool=args.tool,
-            project=args.project,
-            include_automated=_include_automated(args),
-            tag=getattr(args, "tag", None) or None,
-        )
+            total = count_index_hits(
+                index_path,
+                args.query,
+                deleted,
+                tool=args.tool,
+                project=args.project,
+                include_automated=_include_automated(args),
+                tag=getattr(args, "tag", None) or None,
+            )
     except ValueError as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
-
-    if not getattr(args, "tag", None):
-        from annuli.services.quality import evaluate_session_quality
-
-        profile = _quality_profile(args)
-        if profile != "all":
-            results = [
-                r
-                for r in results
-                if evaluate_session_quality(r["session"], profile=profile) is None
-            ]
-            total = len(results) if page == 1 else total
 
     if not results:
         print("No results found.")

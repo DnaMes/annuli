@@ -345,3 +345,59 @@ def test_cmd_sync_retains_all_and_reports_four_way_counts(tmp_path, monkeypatch,
     finally:
         conn.close()
     assert summary["states"]["filtered"]["sessions_filtered"] == 3
+
+
+def test_cmd_sync_reread_failure_keeps_this_runs_sessions_in_index(tmp_path, monkeypatch, capsys):
+    """A re-read that fails after capture must not drop this run's sessions from index.json (AB#461)."""
+    import argparse
+    import json
+
+    import annuli_cli
+
+    fixtures = _four_capture_fixtures()
+    for idx, s in enumerate(fixtures):
+        src = tmp_path / f"src_{idx}.jsonl"
+        src.write_text("{}", encoding="utf-8")
+        s.source_path = str(src)
+
+    class _FlakyExtractor(BaseExtractor):
+        def __init__(self):
+            self.calls = 0
+
+        @property
+        def tool(self) -> Tool:
+            return Tool.CODEX
+
+        def is_available(self) -> bool:
+            return True
+
+        def extract_sessions(self):
+            self.calls += 1
+            if self.calls > 1:
+                raise OSError("source vanished between capture and index")
+            return iter(fixtures)
+
+    extractor = _FlakyExtractor()
+    monkeypatch.setenv("ANNULI_MIN_USER_PROMPTS", "3")
+    monkeypatch.setattr(annuli_cli, "_get_extractors_for_tool", lambda _t: [extractor])
+    monkeypatch.setattr(annuli_cli, "get_all_extractors", lambda: [extractor])
+
+    out_dir = tmp_path / "archive"
+    args = argparse.Namespace(
+        tool="codex",
+        output_dir=str(out_dir),
+        project=None,
+        session_id=None,
+        profile="relaxed",
+    )
+    annuli_cli.cmd_sync(args)
+
+    out = capsys.readouterr().out
+    assert "failed=1" in out
+    index_data = json.loads((out_dir / "index.json").read_text(encoding="utf-8"))
+    assert {entry["id"] for entry in index_data["sessions"]} == {
+        "ses_one_message",
+        "ses_one_prompt",
+        "ses_subagent",
+        "ses_metadata_only",
+    }
