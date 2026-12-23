@@ -228,6 +228,11 @@ def test_validate_session_id_empty():
     assert validate_session_id("") is False
 
 
+def test_validate_session_id_accepts_hermes_local_ids():
+    """Hermes ids are "local-" plus a sha256 hex digest, 70 characters (#221)."""
+    assert validate_session_id("local-" + "9f" * 32) is True
+
+
 def test_validate_session_id_too_long():
     assert validate_session_id("a" * 257) is False
 

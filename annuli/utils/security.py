@@ -239,8 +239,8 @@ def validate_tool_name(tool: str) -> bool:
 # Strict allowlist patterns for session IDs.
 # UUID format: Claude Code and similar tools
 _UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
-# Alphanumeric/base58 IDs: OpenCode and other tools (8–64 chars)
-_ALPHANUM_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
+# Alphanumeric/base58 IDs: OpenCode and other tools (8–128 chars; Hermes ids are "local-" + 64 hex)
+_ALPHANUM_RE = re.compile(r"^[A-Za-z0-9_-]{8,128}$")
 # Claude Code subagent IDs: <parent-uuid>:<agent-name> where agent-name is
 # like 'agent-a3e4335'. The colon disambiguates subagents from main sessions
 # because the agent file name alone is not globally unique.
