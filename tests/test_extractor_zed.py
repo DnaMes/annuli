@@ -347,7 +347,7 @@ def test_zed_registered():
 
 
 def test_zed_parser_version():
-    assert PARSER_VERSION == 2
+    assert PARSER_VERSION == 3
 
 
 def test_zed_schema_without_updated_at_column_still_read(home):

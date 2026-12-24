@@ -37,10 +37,11 @@ from .sqlite_common import (
     table_columns,
     tool_result_status,
 )
+from .tool_records import OpenCalls, call_record, public_args
 
 logger = logging.getLogger(__name__)
 
-PARSER_VERSION = 2
+PARSER_VERSION = 3
 _MAX_COMPRESSED_BLOB = 8 * 1024 * 1024
 _MAX_DECODED_JSON = 32 * 1024 * 1024
 _MAX_COMPACTION_CHARS = 100_000
@@ -441,9 +442,9 @@ def _agent_messages(
         return []
     text_parts: List[str] = []
     reasoning_parts: List[str] = []
-    tool_events: List[Dict[str, Any]] = []
+    tool_calls: List[Dict[str, Any]] = []
+    calls = OpenCalls()
     tool_results_raw = body.get("tool_results")
-    tool_results: Dict[str, Any] = tool_results_raw if isinstance(tool_results_raw, dict) else {}
 
     content = body.get("content")
     if isinstance(content, list):
@@ -463,22 +464,14 @@ def _agent_messages(
                 name = value.get("name")
                 if not isinstance(name, str) or not name:
                     continue
-                args = value.get("input")
+                args = _tool_input(value.get("input"))
                 suffix = (
                     render_tool_arguments(args, is_secret_field_name)
                     if isinstance(args, dict)
                     else ""
                 )
                 text_parts.append(call_line(name, suffix))
-                call_id = value.get("id")
-                status, is_error = "completed", False
-                if isinstance(call_id, str):
-                    result = tool_results.get(call_id)
-                    if isinstance(result, dict):
-                        status, is_error = tool_result_status(None, result.get("is_error"))
-                tool_events.append(
-                    {"name": name, "status": status, "duration_ms": None, "is_error": is_error}
-                )
+                tool_calls.append(calls.add(call_record(value.get("id"), name, public_args(args))))
 
     reasoning = "\n".join(reasoning_parts) if reasoning_parts else None
     if reasoning and len(reasoning) > MAX_REASONING_CHARS:
@@ -486,38 +479,50 @@ def _agent_messages(
 
     out: List[UnifiedMessage] = []
     content_str = cap_text("\n".join(text_parts), _MAX_CONTENT_CHARS)
-    if content_str or reasoning or tool_events:
+    if content_str or reasoning or tool_calls:
         out.append(
             UnifiedMessage(
                 role=Role.ASSISTANT,
                 content=content_str,
                 timestamp=msg_ts,
                 reasoning=reasoning,
-                tool_events=tool_events,
+                tool_calls=tool_calls,
             )
         )
 
     if isinstance(tool_results_raw, dict):
-        for _tid, result in tool_results_raw.items():
+        for call_id, result in tool_results_raw.items():
             if not isinstance(result, dict):
                 continue
-            text = _tool_result_text(result.get("content"))
+            text = cap_text(_tool_result_text(result.get("content")), MAX_TOOL_OUTPUT_CHARS)
+            status = tool_result_status(None, result.get("is_error"))[0]
+            message = calls.result_message(call_id, text, status, msg_ts)
             if text:
-                out.append(
-                    UnifiedMessage(
-                        role=Role.TOOL,
-                        content=cap_text(text, MAX_TOOL_OUTPUT_CHARS),
-                        timestamp=msg_ts,
-                    )
-                )
+                out.append(message)
     return out
 
 
+def _tool_input(raw: Any) -> Any:
+    """Newer builds wrap the input: ``{"type": "json" | "text", "value": ...}``."""
+    if (
+        isinstance(raw, dict)
+        and raw.keys() == {"type", "value"}
+        and raw["type"] in ("json", "text")
+    ):
+        return raw["value"]
+    return raw
+
+
 def _tool_result_text(raw: Any) -> str:
+    """Text of one result part or, in newer builds, a list of them.
+
+    Format: zed-industries/zed ``crates/language_model_core/src/request.rs``.
+    """
     if isinstance(raw, str):
         return raw
-    if isinstance(raw, dict) and len(raw) == 1:
-        kind, value = next(iter(raw.items()))
-        if kind == "Text" and isinstance(value, str):
-            return value
+    if isinstance(raw, list):
+        return "\n".join(filter(None, map(_tool_result_text, raw)))
+    if isinstance(raw, dict):
+        text = raw.get("Text", raw.get("text"))
+        return text if isinstance(text, str) else ""
     return ""

@@ -15,11 +15,12 @@ from ..utils.paths import make_thread_id
 from ..utils.tool_text import call_line
 from .base import BaseExtractor
 from .cursor_agent import _open_plain_file, is_secret_field_name
-from .sqlite_common import cap_text, render_tool_arguments, tool_result_status
+from .sqlite_common import cap_text, render_tool_arguments
+from .tool_records import OpenCalls, call_record, public_args
 
 logger = logging.getLogger(__name__)
 
-PARSER_VERSION = 3
+PARSER_VERSION = 4
 _MAX_FILE_BYTES = 256 * 1024 * 1024
 _MAX_LINE_CHARS = 8 * 1024 * 1024
 _MAX_RECORDS = 100_000
@@ -248,23 +249,7 @@ class QwenExtractor(BaseExtractor):
         relation: Optional[str] = None
         origin = "interactive"
 
-        tool_results: Dict[str, Dict[str, Any]] = {}
-        for uid in active_ids:
-            rec = known[uid]
-            if rec.get("type") != "tool_result":
-                continue
-            msg = rec.get("message")
-            if not isinstance(msg, dict):
-                continue
-            for part in self._parts(msg.get("parts")):
-                if not isinstance(part, dict):
-                    continue
-                fr = part.get("functionResponse")
-                if isinstance(fr, dict):
-                    fid = fr.get("id")
-                    if isinstance(fid, str):
-                        tool_results[fid] = rec
-
+        calls = OpenCalls()
         messages: List[UnifiedMessage] = []
         created_at = file_mtime
         last_updated: Optional[datetime] = None
@@ -351,11 +336,11 @@ class QwenExtractor(BaseExtractor):
                 msg = rec.get("message")
                 if not isinstance(msg, dict):
                     continue
-                text, reasoning, tool_events = self._format_assistant(msg, rec, tool_results)
+                text, reasoning, tool_calls = self._format_assistant(msg, calls)
                 content = cap_text(text, _MAX_CONTENT_CHARS)
                 tokens = self._usage_tokens(rec.get("usageMetadata"))
                 model = _clean_str(rec.get("model"))
-                if content or reasoning or tool_events:
+                if content or reasoning or tool_calls:
                     messages.append(
                         UnifiedMessage(
                             role=Role.ASSISTANT,
@@ -365,13 +350,15 @@ class QwenExtractor(BaseExtractor):
                             model=model,
                             tokens=tokens,
                             reasoning=reasoning,
-                            tool_events=tool_events,
+                            tool_calls=tool_calls,
                             kind="text",
                             parent_id=parent_id,
                         )
                     )
             elif rtype == "tool_result":
-                content = cap_text(self._tool_result_text(rec), _MAX_BODY_CHARS)
+                call_id, content, status = self._tool_result(rec)
+                content = cap_text(content, _MAX_BODY_CHARS)
+                paired = calls.finish(call_id, content, status)
                 if content:
                     messages.append(
                         UnifiedMessage(
@@ -379,6 +366,7 @@ class QwenExtractor(BaseExtractor):
                             content=content,
                             timestamp=ts,
                             message_id=uid,
+                            status=paired,
                             kind="text",
                             parent_id=parent_id,
                         )
@@ -431,12 +419,11 @@ class QwenExtractor(BaseExtractor):
     def _format_assistant(
         self,
         msg: Dict[str, Any],
-        rec: Dict[str, Any],
-        tool_results: Dict[str, Dict[str, Any]],
+        calls: OpenCalls,
     ) -> Tuple[str, Optional[str], List[Dict[str, Any]]]:
         text_parts: List[str] = []
         reasoning_parts: List[str] = []
-        tool_events: List[Dict[str, Any]] = []
+        tool_calls: List[Dict[str, Any]] = []
         for part in self._parts(msg.get("parts")):
             if not isinstance(part, dict):
                 continue
@@ -459,48 +446,40 @@ class QwenExtractor(BaseExtractor):
                 if isinstance(args, dict):
                     suffix = render_tool_arguments(args, is_secret_field_name)
                 text_parts.append(call_line(name, suffix))
-                call_id = fc.get("id")
-                status = "completed"
-                is_error = False
-                result_rec = tool_results.get(call_id) if isinstance(call_id, str) else None
-                if result_rec is not None:
-                    tcr = result_rec.get("toolCallResult")
-                    if isinstance(tcr, dict):
-                        st = tcr.get("status")
-                        status, is_error = tool_result_status(st, st == "error")
-                tool_events.append(
-                    {
-                        "name": name,
-                        "status": status,
-                        "duration_ms": None,
-                        "is_error": is_error,
-                    }
-                )
+                tool_calls.append(calls.add(call_record(fc.get("id"), name, public_args(args))))
         reasoning = "\n".join(reasoning_parts) if reasoning_parts else None
         if reasoning and len(reasoning) > _MAX_REASONING_CHARS:
             reasoning = reasoning[:_MAX_REASONING_CHARS]
-        return "\n".join(text_parts), reasoning, tool_events
+        return "\n".join(text_parts), reasoning, tool_calls
 
-    def _tool_result_text(self, rec: Dict[str, Any]) -> str:
+    def _tool_result(self, rec: Dict[str, Any]) -> Tuple[Any, str, Optional[str]]:
+        """Call id, output and status of a ``tool_result`` record.
+
+        Format: QwenLM/qwen-code ``packages/core/src/services/chatRecordingService.ts``.
+        """
+        outcome = rec.get("toolCallResult")
+        outcome = outcome if isinstance(outcome, dict) else {}
+        call_id = outcome.get("callId")
         msg = rec.get("message")
-        if not isinstance(msg, dict):
-            return ""
-        for part in self._parts(msg.get("parts")):
-            if not isinstance(part, dict):
+        texts: List[str] = []
+        for part in self._parts(msg.get("parts") if isinstance(msg, dict) else None):
+            answer = part.get("functionResponse") if isinstance(part, dict) else None
+            if not isinstance(answer, dict):
                 continue
-            fr = part.get("functionResponse")
-            if not isinstance(fr, dict):
-                continue
-            response = fr.get("response")
+            call_id = call_id or answer.get("id")
+            response = answer.get("response")
             if isinstance(response, dict):
-                for key in ("output", "error"):
-                    val = response.get(key)
-                    if isinstance(val, str) and val:
-                        return val
-                return "<json>"
-            if isinstance(response, str) and response:
-                return response
-        return ""
+                shown = [v for v in (response.get("output"), response.get("error")) if v]
+                texts += [
+                    v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)
+                    for v in shown or ([response] if response else [])
+                ]
+            elif isinstance(response, str) and response:
+                texts.append(response)
+        status = {"success": "completed", "error": "failed", "cancelled": "cancelled"}.get(
+            str(outcome.get("status"))
+        )
+        return call_id, "\n".join(texts), status
 
     @staticmethod
     def _usage_tokens(raw: Any) -> Optional[Dict[str, int]]:

@@ -4,8 +4,10 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime
 from typing import Any, Dict, List, Optional
 
+from ..core.models import Role, UnifiedMessage
 from .cursor_agent import is_secret_field_name
 
 
@@ -62,7 +64,16 @@ class OpenCalls:
         if not waiting:
             return "unmatched"
         call = waiting.pop(0)
-        call.update(output=output, status=status, **details)
-        if status == "failed":
-            call["is_error"] = True
+        call.update(output=output, status=status, is_error=status == "failed", **details)
         return "ok" if status == "completed" else status or "unknown"
+
+    def result_message(
+        self, call_id: Any, output: str, status: Optional[str], timestamp: datetime, **details: Any
+    ) -> UnifiedMessage:
+        """Finish the call and return the TOOL message of its result."""
+        return UnifiedMessage(
+            role=Role.TOOL,
+            content=output,
+            timestamp=timestamp,
+            status=self.finish(call_id, output, status, **details),
+        )

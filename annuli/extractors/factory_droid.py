@@ -17,10 +17,11 @@ from ..utils.tool_text import call_line
 from .base import BaseExtractor
 from .cursor_agent import _open_plain_file, is_secret_field_name
 from .sqlite_common import cap_text, render_tool_arguments, tool_result_status
+from .tool_records import OpenCalls, call_record, public_args
 
 logger = logging.getLogger(__name__)
 
-PARSER_VERSION = 2
+PARSER_VERSION = 3
 _MAX_FILE_BYTES = 256 * 1024 * 1024
 _MAX_LINE_CHARS = 8 * 1024 * 1024
 _MAX_SETTINGS_BYTES = 64 * 1024
@@ -193,8 +194,7 @@ class FactoryDroidExtractor(BaseExtractor):
         project_path: Optional[str] = None
         title: Optional[str] = None
         messages: List[UnifiedMessage] = []
-        tool_results: Dict[str, Dict[str, Any]] = {}
-        pending_events: Dict[str, Dict[str, Any]] = {}
+        calls = OpenCalls()
 
         with stream as handle:
             while len(messages) < _MAX_MESSAGES:
@@ -247,25 +247,23 @@ class FactoryDroidExtractor(BaseExtractor):
                             )
                         continue
                     if role == "user":
-                        parsed = self._parse_user_message(msg, ts, tool_results, pending_events)
+                        parsed = self._parse_user_message(msg, ts, calls)
                         messages.extend(parsed)
                     elif role == "assistant":
-                        text, reasoning, tool_events = self._format_assistant(
-                            msg, tool_results, pending_events
-                        )
+                        text, reasoning, tool_calls = self._format_assistant(msg, calls)
                         content = cap_text(text, _MAX_CONTENT_CHARS)
-                        if content or reasoning or tool_events:
+                        if content or reasoning or tool_calls:
                             messages.append(
                                 UnifiedMessage(
                                     role=Role.ASSISTANT,
                                     content=content,
                                     timestamp=ts,
                                     reasoning=reasoning,
-                                    tool_events=tool_events,
+                                    tool_calls=tool_calls,
                                     model=settings_model,
                                 )
                             )
-                elif line_type == "agent_turn_outcome":
+                elif line_type in ("agent_turn_outcome", "todo_state"):
                     continue
                 else:
                     if isinstance(line_type, str) and line_type not in self._unknown_line_types:
@@ -313,8 +311,7 @@ class FactoryDroidExtractor(BaseExtractor):
         self,
         msg: Dict[str, Any],
         ts: datetime,
-        tool_results: Dict[str, Dict[str, Any]],
-        pending_events: Dict[str, Dict[str, Any]],
+        calls: OpenCalls,
     ) -> List[UnifiedMessage]:
         content = msg.get("content")
         if not isinstance(content, list):
@@ -330,21 +327,14 @@ class FactoryDroidExtractor(BaseExtractor):
                 if isinstance(text, str):
                     text_parts.append(text)
             elif btype == "tool_result":
-                tool_use_id = block.get("tool_use_id")
-                if isinstance(tool_use_id, str):
-                    tool_results[tool_use_id] = block
-                    event = pending_events.pop(tool_use_id, None)
-                    if event is not None:  # the call was recorded before its result arrived
-                        status, is_error = tool_result_status(None, block.get("is_error"))
-                        event["status"] = status
-                        event["is_error"] = is_error
-                body = block.get("content")
-                text = body if isinstance(body, str) else ""
+                body = block.get("content")  # a string, or a list of blocks
+                text = body if isinstance(body, str) else self._join_text_blocks(body)
                 tool_msgs.append(
-                    UnifiedMessage(
-                        role=Role.TOOL,
-                        content=cap_text(text, _MAX_BODY_CHARS),
-                        timestamp=ts,
+                    calls.result_message(
+                        block.get("tool_use_id"),
+                        cap_text(text, _MAX_BODY_CHARS),
+                        tool_result_status(None, block.get("is_error"))[0],
+                        ts,
                     )
                 )
         out: List[UnifiedMessage] = []
@@ -362,12 +352,11 @@ class FactoryDroidExtractor(BaseExtractor):
     def _format_assistant(
         self,
         msg: Dict[str, Any],
-        tool_results: Dict[str, Dict[str, Any]],
-        pending_events: Dict[str, Dict[str, Any]],
+        calls: OpenCalls,
     ) -> Tuple[str, Optional[str], List[Dict[str, Any]]]:
         text_parts: List[str] = []
         reasoning_parts: List[str] = []
-        tool_events: List[Dict[str, Any]] = []
+        tool_calls: List[Dict[str, Any]] = []
         content = msg.get("content")
         if not isinstance(content, list):
             return "", None, []
@@ -394,22 +383,8 @@ class FactoryDroidExtractor(BaseExtractor):
                     else ""
                 )
                 text_parts.append(call_line(name, suffix))
-                call_id = block.get("id")
-                status, is_error = "completed", False
-                if isinstance(call_id, str):
-                    result = tool_results.get(call_id)
-                    if isinstance(result, dict):
-                        status, is_error = tool_result_status(None, result.get("is_error"))
-                event = {
-                    "name": name,
-                    "status": status,
-                    "duration_ms": None,
-                    "is_error": is_error,
-                }
-                tool_events.append(event)
-                if isinstance(call_id, str):
-                    pending_events[call_id] = event
+                tool_calls.append(calls.add(call_record(block.get("id"), name, public_args(args))))
         reasoning = "\n".join(reasoning_parts) if reasoning_parts else None
         if reasoning and len(reasoning) > _MAX_REASONING_CHARS:
             reasoning = reasoning[:_MAX_REASONING_CHARS]
-        return "\n".join(text_parts), reasoning, tool_events
+        return "\n".join(text_parts), reasoning, tool_calls
