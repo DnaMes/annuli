@@ -19,6 +19,31 @@ _TOOLU_ECHO_RE = re.compile(
 )
 _AGENTS_HEADER_RE = re.compile(r"^#\s*AGENTS\.md instructions\b", flags=re.IGNORECASE)
 _CODEX_WRAP_TAGS = ("environment_context", "user_instructions", "user_action")
+# Per tool: the tag holding the human's words, and the blocks the harness adds around it.
+_PROMPT_WRAPPERS = {
+    "cursor": (
+        "user_query",
+        (
+            "manually_attached_skills",
+            "cursor_commands",
+            "image_files",
+            "timestamp",
+            "available_subagent_types",
+            "available_subagent_models",
+            "dynamic_tools",
+            "hooks_context",
+        ),
+    ),
+    "antigravity": ("USER_REQUEST", ("ADDITIONAL_METADATA", "USER_SETTINGS_CHANGE")),
+}
+# Fixed prompts Cursor sends on its own when a background task or subagent ends.
+_CURSOR_AUTO_PROMPT_RE = re.compile(
+    r"Briefly inform the user about the task result and perform any follow-up actions "
+    r"\(if needed\)\.(?: If there's no follow-ups needed, don't explicitly say that\.)?"
+    r"|Perform any necessary follow-up actions in response to the subagent completion above\."
+    r".*",
+    flags=re.DOTALL,
+)
 
 
 @dataclass(frozen=True)
@@ -44,6 +69,46 @@ def _strip_single_wrapper(text: str, tag: str) -> str:
 def _is_only_wrapped_tag(text: str, tag: str) -> bool:
     pattern = re.compile(rf"^<{tag}>\s*.*\s*</{tag}>$", flags=re.DOTALL | re.IGNORECASE)
     return bool(pattern.match((text or "").strip()))
+
+
+def split_injected(tool: str, text: str) -> tuple[str, str]:
+    """Split a user record into the human's words and the harness's wrapper blocks.
+
+    Only complete, known blocks before or after the prompt are moved. Anything else,
+    including tags the human typed inside the prompt, stays in the first part.
+    """
+    spec = _PROMPT_WRAPPERS.get(tool)
+    if not spec:
+        return text or "", ""
+    wrapper, tags = spec
+    block = re.compile(rf"\s*<({'|'.join(tags)})>.*?</\1>", flags=re.DOTALL)
+    rest = text or ""
+    context: list[str] = []
+    while match := block.match(rest):
+        context.append(match.group(0).strip())
+        rest = rest[match.end() :]
+    opening, closing = f"<{wrapper}>", f"</{wrapper}>"
+    start, end = rest.find(opening), rest.rfind(closing)
+    if 0 <= start < end:
+        tail = rest[end + len(closing) :]
+        context.extend(match.group(0).strip() for match in block.finditer(tail))
+        parts = (rest[:start], rest[start + len(opening) : end], block.sub("", tail))
+        rest = "\n\n".join(part.strip() for part in parts if part.strip())
+    return rest.strip(), "\n\n".join(context)
+
+
+def human_prompt(tool: str, content: str) -> str:
+    """The human's words in a user record; "" when the harness wrote all of it."""
+    if tool == "codex" or tool in _PROMPT_WRAPPERS:
+        if classify_injected_display(tool, "user", content or "", {}).kind == "event":
+            return ""
+    return split_injected(tool, content)[0].strip()
+
+
+def first_words_title(text: str) -> str:
+    """Title from a prompt: its first ten words, at most 80 characters."""
+    title = " ".join((text or "").split()[:10])
+    return title[:77] + "..." if len(title) > 80 else title
 
 
 def slash_prompt_title(original: str) -> Optional[str]:
@@ -92,6 +157,13 @@ def classify_injected_display(
     if not text:
         return DisplayKind("prompt")
 
+    if role == "user" and tool in _PROMPT_WRAPPERS:
+        human, context = split_injected(tool, text)
+        if tool == "cursor" and _CURSOR_AUTO_PROMPT_RE.fullmatch(human):
+            return DisplayKind("event", label="Task notification")
+        if context and not human:
+            return DisplayKind("event", label="Attached context")
+
     slash_title = slash_prompt_title(text)
     if slash_title and role == "user":
         without_cmd = re.sub(
@@ -137,7 +209,9 @@ def classify_injected_display(
                 tool == "codex"
                 and role in {"system", "user"}
                 and (
-                    any(_is_only_wrapped_tag(text, tag) for tag in _CODEX_WRAP_TAGS)
+                    # Codex system rows are its system and developer instructions.
+                    role == "system"
+                    or any(_is_only_wrapped_tag(text, tag) for tag in _CODEX_WRAP_TAGS)
                     or (_AGENTS_HEADER_RE.match(text) and "<instructions>" in text.lower())
                     or (text.startswith("<!-- BEGIN AGENTS") and "<!-- END AGENTS" in text)
                 )

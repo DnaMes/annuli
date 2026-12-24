@@ -117,6 +117,15 @@ def _is_injected_user_content(content: str) -> bool:
     return False
 
 
+def _message_role(role: Any) -> Role:
+    if role == "user":
+        return Role.USER
+    # Instructions Codex adds itself; they are not part of what the agent said.
+    if role in ("system", "developer"):
+        return Role.SYSTEM
+    return Role.ASSISTANT
+
+
 def _nonempty_str(value: Any) -> Optional[str]:
     if isinstance(value, str) and value.strip():
         return value.strip()
@@ -242,7 +251,7 @@ def _format_token_usage(raw: Any) -> Optional[Dict[str, int]]:
 class CodexExtractor(BaseExtractor):
     """Extract chat history from OpenAI Codex CLI."""
 
-    PARSER_VERSION = 4
+    PARSER_VERSION = 5
     AUTOMATED_BYPASSES_PROMPT_FLOOR = True
 
     def __init__(self) -> None:
@@ -300,6 +309,17 @@ class CodexExtractor(BaseExtractor):
                 for session_file in archived.rglob(pattern):
                     if self._is_plain_file(session_file):
                         yield session_file
+
+    def find_session_by_id(self, session_id: str) -> Optional[UnifiedSession]:
+        """Parse only the rollout named after the session (#127)."""
+        suffixes = (f"{session_id}.jsonl", f"{session_id}.jsonl.zst")
+        for path in self._iter_rollout_paths():
+            if not path.name.endswith(suffixes):
+                continue
+            session = self._parse_session_file(path, _load_thread_titles(self.base_path))
+            if session.session_id == session_id and self.should_import_session(session):
+                return session
+        return None
 
     def extract_sessions(self) -> Iterator[UnifiedSession]:
         if not self.is_available():
@@ -760,11 +780,10 @@ class CodexExtractor(BaseExtractor):
         payload = record.get("payload", {})
         if not isinstance(payload, dict):
             return
-        role_str = payload.get("role", "user")
-        role = Role.USER if role_str == "user" else Role.ASSISTANT
+        role = _message_role(payload.get("role", "user"))
         content = self._normalize_content(payload.get("content", ""))
         kind = "text"
-        if role == Role.USER and _is_injected_user_content(content):
+        if role == Role.SYSTEM or (role == Role.USER and _is_injected_user_content(content)):
             kind = "injected_context"
         msg_id = payload.get("id")
         append_message(
@@ -784,13 +803,12 @@ class CodexExtractor(BaseExtractor):
         model: Optional[str],
         append_message,
     ) -> None:
-        role_str = payload.get("role", "assistant")
-        role = Role.USER if role_str == "user" else Role.ASSISTANT
+        role = _message_role(payload.get("role", "assistant"))
         content = self._content_from_list(payload.get("content", []))
         if not content:
             return
         kind = "text"
-        if role == Role.USER and _is_injected_user_content(content):
+        if role == Role.SYSTEM or (role == Role.USER and _is_injected_user_content(content)):
             kind = "injected_context"
         msg_id = payload.get("id")
         append_message(

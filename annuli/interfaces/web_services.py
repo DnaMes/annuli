@@ -16,6 +16,7 @@ from annuli.formatting.turns import (
 )
 from annuli.utils.formatting import format_message as format_message_with_rules
 from annuli.utils.injected import classify_injected_display as _classify_injected_display
+from annuli.utils.injected import first_words_title, split_injected
 from annuli.utils.text_processing import format_tool_result, strip_ansi
 
 from .session_view_prep import fold_tool_bursts, render_message_body
@@ -478,6 +479,17 @@ def annotate_turns(pairs: List[Dict[str, Any]]) -> None:
         pair["model"] = model
 
 
+def _retitle_from_prompt(session, original: str, human: str) -> None:
+    """Replace a title an earlier import cut from the wrapper in front of the prompt."""
+
+    def _plain(text: str) -> str:
+        return " ".join(GENERIC_XML_TAG_RE.sub(" ", text or "").split())
+
+    title = _plain(getattr(session, "title", "")).removesuffix("...")
+    if human and _plain(original).startswith(title) and not _plain(human).startswith(title):
+        session.title = first_words_title(human)
+
+
 def enrich_session_for_detail(
     session,
     session_meta: Dict[str, Any],
@@ -509,6 +521,7 @@ def enrich_session_for_detail(
     pairs = []
     current_pair = None
     result_tool = None  # tool of the latest calls, when they all used the same one
+    first_wrapped = None  # (record, human words) of a first prompt that had a wrapper
 
     def _toc_text(raw_text: str) -> str:
         text = _clean_transcript_noise(raw_text or "")
@@ -560,7 +573,13 @@ def enrich_session_for_detail(
             current_pair["responses"].append(message)
             continue
 
+        context = ""
         if message.display_role == "user":
+            human, context = split_injected(tool, message.content)
+            if context:
+                message.content = human
+                if not prompt_count:
+                    first_wrapped = (original, human)
             prompt_count += 1
             toc_source = (
                 injected.prompt_title if injected.kind == "slash_prompt" else message.content
@@ -609,6 +628,8 @@ def enrich_session_for_detail(
 
         if message.formatted_content and not raw_result:  # would edit the output
             message.formatted_content = _clean_transcript_noise(message.formatted_content)
+        if context:
+            message.formatted_content += format_session_event("Attached context", context)
 
         if message.content or message.reasoning or message.formatted_content:
             visible_count += 1
@@ -623,6 +644,8 @@ def enrich_session_for_detail(
     group_flat_tool_steps(pairs, format_tool_calls_fn)
     annotate_turns(pairs)
 
+    if first_wrapped:
+        _retitle_from_prompt(session, *first_wrapped)
     session.visible_count = visible_count
     session.prompt_count = prompt_count
     session.pairs = pairs

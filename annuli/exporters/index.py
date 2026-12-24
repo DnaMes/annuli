@@ -10,6 +10,7 @@ from typing import Any, Dict, Iterable, List, Optional
 
 from ..core.models import UnifiedSession
 from ..storage.reader import load_ignored_session_ids
+from ..utils.injected import human_prompt
 
 logger = logging.getLogger(__name__)
 
@@ -62,6 +63,7 @@ def is_low_quality_title(text: str) -> bool:
         "references are relative to",
         "skill name=",
         "shared workflow",
+        "the user has manually attached",
     )
     if any(normalized.startswith(prefix) for prefix in low_quality_prefixes):
         return True
@@ -222,9 +224,9 @@ class IndexBuilder:
         )
         for msg in session.messages:
             role = getattr(msg, "role", None)
-            if getattr(role, "value", role) != "user":
+            if getattr(role, "value", role) != "user" or msg.kind == "injected_context":
                 continue
-            text = (msg.content or "").strip()
+            text = human_prompt(session.tool.value, msg.content)
             if not text:
                 continue
             lowered = text.lower()

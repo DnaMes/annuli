@@ -389,10 +389,12 @@ Conversation:
 
     def _get_first_user_message(self, session: "UnifiedSession") -> str:
         from ..core.models import Role
+        from ..utils.injected import human_prompt
 
         for msg in session.messages:
-            if msg.role == Role.USER:
-                clean = re.sub(r"\[Tool:.*?\]", "", msg.content)
+            if msg.role == Role.USER and msg.kind != "injected_context":
+                clean = human_prompt(session.tool.value, msg.content)
+                clean = re.sub(r"\[Tool:.*?\]", "", clean)
                 clean = re.sub(r"```.*?```", "", clean, flags=re.DOTALL)
                 clean = clean.strip()
                 if clean and not self._is_placeholder_message(clean):

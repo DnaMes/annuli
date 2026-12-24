@@ -138,7 +138,8 @@ def _valid_path(path: str) -> str | None:
 def _add_path(paths: list[str], seen: set[str], raw: str) -> None:
     if len(paths) >= _MAX_FILES:
         return
-    p = _valid_path(raw)
+    # Some tools write calls as ``key=value``: ``[Tool: Read] path=/x``.
+    p = _valid_path(re.sub(r"^\w+=", "", raw))
     if p is None or p in seen:
         return
     seen.add(p)

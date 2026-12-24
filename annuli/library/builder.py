@@ -23,7 +23,7 @@ from annuli.storage.summaries import get_summary
 from annuli.storage.tags import all_tags_by_session, list_all_tags
 from annuli.storage.writer import v2_db_path
 from annuli.utils.datetime import make_naive
-from annuli.utils.injected import classify_injected_display
+from annuli.utils.injected import classify_injected_display, split_injected
 from annuli.utils.paths import project_to_dirname, sanitize_filename
 
 _MANIFEST = ".lore-library.json"
@@ -116,7 +116,7 @@ def _first_real_user_prompt(
             continue
         if kind.kind == "slash_prompt" and kind.prompt_title:
             return kind.prompt_title[:140]
-        cleaned = builder._clean_title_text(text)
+        cleaned = builder._clean_title_text(split_injected(tool, text)[0])
         if not cleaned or is_low_quality_title(cleaned):
             continue
         return cleaned[:140]

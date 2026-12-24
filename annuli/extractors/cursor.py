@@ -62,7 +62,7 @@ def _safe_ts(value: Any, fallback: datetime) -> datetime:
 class CursorExtractor(BaseExtractor):
     """Extract chat history from Cursor IDE."""
 
-    PARSER_VERSION = 3
+    PARSER_VERSION = 4
 
     def __init__(self):
         self.db_path = Path.home() / ".config" / "Cursor" / "User" / "globalStorage" / "state.vscdb"
@@ -98,6 +98,10 @@ class CursorExtractor(BaseExtractor):
         so other SQLite-backed extractors can reuse it (#120).
         """
         return decode_hex_or_str(value)
+
+    def _floor_prompt_count(self, session: UnifiedSession) -> int:
+        # Folding Cursor's own follow-up prompts must not drop sessions it imported before.
+        return sum(1 for m in session.messages if m.role == Role.USER and (m.content or "").strip())
 
     def extract_sessions(self) -> Iterator[UnifiedSession]:
         if not self.is_available():

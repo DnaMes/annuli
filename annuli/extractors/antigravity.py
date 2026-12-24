@@ -163,7 +163,7 @@ def _load_conversation_summaries(
 class AntigravityExtractor(BaseExtractor):
     """Extract chat history from Antigravity AI."""
 
-    PARSER_VERSION = 2
+    PARSER_VERSION = 3
 
     def __init__(self) -> None:
         self.base_paths = self._discover_base_paths()
@@ -249,6 +249,24 @@ class AntigravityExtractor(BaseExtractor):
             except OSError:
                 continue
         return False
+
+    def find_session_by_id(self, session_id: str) -> Optional[UnifiedSession]:
+        """Parse only the ``brain/<session_id>`` directory (#127)."""
+        if not _valid_session_id(session_id) or session_id in (".", ".."):
+            return None
+        for base_path in self.base_paths:
+            session_dir = base_path / "brain" / session_id
+            if session_dir.parent.is_symlink() or session_dir.is_symlink():
+                continue
+            if not session_dir.is_dir():
+                continue
+            summaries = _load_conversation_summaries(
+                Path.home() / ".gemini" / "antigravity", _MAX_SQLITE_BYTES
+            )
+            session = self._parse_session_dir(session_dir, summaries)
+            if session is not None and self.should_import_session(session):
+                return session
+        return None
 
     def extract_sessions(self) -> Iterator[UnifiedSession]:
         # Deliberately not `is_available()`: availability answers "can anything be

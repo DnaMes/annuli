@@ -80,8 +80,8 @@ def home(monkeypatch, tmp_path):
     return tmp_path
 
 
-def test_parser_version_is_three():
-    assert CursorExtractor.PARSER_VERSION == 3
+def test_parser_version_bumped():
+    assert CursorExtractor.PARSER_VERSION == 4
 
 
 def test_bubble_timestamp_and_model(home):

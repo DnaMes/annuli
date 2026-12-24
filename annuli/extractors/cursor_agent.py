@@ -8,12 +8,13 @@ import os
 import re
 import stat
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Dict, Iterator, List, Optional, TextIO, Tuple
 
 from ..core.models import Role, Tool, UnifiedMessage, UnifiedSession
-from ..utils.datetime import make_naive
+from ..utils.datetime import make_naive, to_local_naive
+from ..utils.injected import classify_injected_display, split_injected
 from ..utils.paths import make_thread_id
 
 if TYPE_CHECKING:
@@ -26,6 +27,13 @@ _MAX_LINE_CHARS = 8 * 1024 * 1024
 _MAX_LEGACY_TEXT_BYTES = 2 * 1024 * 1024
 _MAX_TOOL_ARG_CHARS = 200
 _MAX_MESSAGES = 20_000
+
+_MAX_LOG_BYTES = 1024 * 1024
+_WORKSPACE_RE = re.compile(r"workspacePath=(\S+)")
+_TIMESTAMP_RE = re.compile(
+    r"<timestamp>\w+, (\w{3} \d{1,2}, \d{4}, \d{1,2}:\d{2} [AP]M) "
+    r"\(UTC([+-]\d{1,2})?(?::(\d{2}))?\)</timestamp>"
+)
 
 _SECRET_NAME_PARTS = ("key", "secret", "token", "encryption", "blob", "password")
 
@@ -212,19 +220,57 @@ def _parse_transcript_file(path: Path, session_id: str) -> Tuple[Optional[Unifie
     if not messages:
         return None, unknown
 
+    project_path = _workspace_path(path)
     session = UnifiedSession(
         tool=Tool.CURSOR,
         session_id=session_id,
-        created_at=file_mtime,
-        last_updated=file_mtime,
+        created_at=min(message.timestamp for message in messages),
+        last_updated=max(file_mtime, *(message.timestamp for message in messages)),
         messages=messages,
-        project_path=None,
-        thread_id=make_thread_id(project_path=None),
+        project_path=project_path,
+        thread_id=make_thread_id(project_path=project_path),
         source_path=str(path),
         origin="unknown",
         source_version=None,
     )
     return session, unknown
+
+
+def _workspace_path(transcript: Path) -> Optional[str]:
+    """Project root Cursor logged for this transcript's ``projects/<slug>`` directory."""
+    root = _projects_root()
+    if root is None:
+        return None
+    slug_dir = root / transcript.relative_to(root).parts[0]
+    log = slug_dir / "worker.log"
+    if not _is_plain_file(log):
+        return None
+    try:
+        with open(log, "r", encoding="utf-8", errors="replace") as handle:
+            head = handle.read(_MAX_LOG_BYTES)
+    except OSError:
+        return None
+    for match in _WORKSPACE_RE.finditer(head):
+        # The slug is the path with separators flattened; skip other workspaces.
+        if re.sub(r"[^A-Za-z0-9]+", "-", match.group(1)).strip("-") == slug_dir.name:
+            return match.group(1)
+    return None
+
+
+def _prompt_time(context: str) -> Optional[datetime]:
+    """Local time from the ``<timestamp>`` block Cursor puts before a prompt."""
+    match = _TIMESTAMP_RE.search(context)
+    if not match:
+        return None
+    stamp, hours, minutes = match.groups()
+    offset_hours = int(hours or 0)
+    offset_minutes = int(minutes or 0) * (-1 if (hours or "").startswith("-") else 1)
+    try:
+        local = datetime.strptime(stamp, "%b %d, %Y, %I:%M %p")
+        zone = timezone(timedelta(hours=offset_hours, minutes=offset_minutes))
+        return to_local_naive(local.replace(tzinfo=zone))
+    except (ValueError, OverflowError, OSError):
+        return None
 
 
 def _read_first_nonempty_line(handle) -> Optional[str]:
@@ -252,6 +298,8 @@ def _looks_like_jsonl(first_line: str) -> bool:
 def _parse_jsonl(handle, file_mtime: datetime) -> Tuple[List[UnifiedMessage], int]:
     messages: List[UnifiedMessage] = []
     unknown = 0
+    # Only prompts carry a time; the replies after one keep it.
+    current_time: Optional[datetime] = None
     while True:
         line = handle.readline(_MAX_LINE_CHARS)
         if not line:
@@ -289,14 +337,19 @@ def _parse_jsonl(handle, file_mtime: datetime) -> Tuple[List[UnifiedMessage], in
             unknown += 1
             break
         role = Role.USER if role_raw == "user" else Role.ASSISTANT
+        kind = "text"
         if role is Role.USER:
             content = _strip_user_query_wrapper(content)
+            current_time = _prompt_time(split_injected("cursor", content)[1]) or current_time
+            if classify_injected_display("cursor", "user", content, {}).kind == "event":
+                kind = "injected_context"
         messages.append(
             UnifiedMessage(
                 role=role,
                 content=content,
-                timestamp=file_mtime,
+                timestamp=current_time or file_mtime,
                 tool_events=tool_events,
+                kind=kind,
             )
         )
     return messages, unknown

@@ -7,6 +7,15 @@ The version is the single source of truth in `annuli/__init__.py`.
 
 ### Fixed
 
+- Codex, Cursor and Antigravity sessions show what you asked in the title, "At a glance", the
+  outline and the prompt. System and developer instructions and the blocks these tools wrap
+  around a prompt are folded ("System prompt", "Attached context", "Task notification") instead
+  of reading as conversation. Cursor sessions also get their tool call count, clean file paths,
+  prompt times and project. Stored sessions are re-read by the next `annuli export --all`
+  (150 source files per tool and run; `ANNULI_PARSER_REEXTRACT_BUDGET=-1` does all at once),
+  which rewrites their Markdown export. An export whose title or project changes gets a new
+  file name; the old file stays.
+  Codex and Antigravity sessions now open live by reading only their own source file.
 - Tool results from OpenCode, Antigravity, Pi and other sources with separate result records
   show folded and as preformatted text in the session view and the HTML export, no longer as
   Markdown running through the conversation. A result that only mentions "error" stays folded.

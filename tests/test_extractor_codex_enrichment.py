@@ -62,8 +62,8 @@ def home(monkeypatch, tmp_path):
     return tmp_path
 
 
-def test_parser_version_is_four(home):
-    assert CodexExtractor.PARSER_VERSION == 4
+def test_parser_version_bumped(home):
+    assert CodexExtractor.PARSER_VERSION == 5
 
 
 def test_function_call_and_output_completed(home):

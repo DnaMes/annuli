@@ -27,6 +27,8 @@ import re
 from collections import Counter
 from typing import Any
 
+from annuli.utils.injected import human_prompt
+
 _AT_A_GLANCE_PROMPT_MAX = 240
 
 _AT_A_GLANCE_PROMPT_MAX = 240
@@ -156,24 +158,44 @@ def _duration_label(session) -> str | None:
     return f"{days}d {hours}h" if hours else f"{days}d"
 
 
+def _recorded_calls(tool: str, message) -> list:
+    """A record's calls: structured, else the stored events, else its ``[Tool: …]`` lines."""
+    calls = getattr(message, "tool_calls", None) or getattr(message, "tool_events", None)
+    if calls:
+        return calls
+    role = getattr(getattr(message, "role", None), "value", None)
+    # Export markdown keeps only the lines for these two tools.
+    if tool not in ("cursor", "antigravity") or role != "assistant":
+        return []
+    content = getattr(message, "content", "") or ""
+    return [{"name": name} for name in re.findall(r"^\[Tool:\s*([^\]]+)\]", content, re.M)]
+
+
 def at_a_glance(session) -> dict[str, Any]:
     """Deterministic session stats for the summary card when no AI summary exists."""
     from annuli.core.models import Role
     from annuli.services.summary_input import extract_artifacts, from_unified
 
     messages = list(getattr(session, "messages", None) or [])
+    tool = getattr(getattr(session, "tool", None), "value", "")
     first_prompt = ""
     for message in messages:
         role = getattr(message, "role", None)
-        if role == Role.USER or getattr(role, "value", None) == "user":
-            first_prompt = _clamp_glance_text(getattr(message, "content", "") or "")
+        if role != Role.USER and getattr(role, "value", None) != "user":
+            continue
+        if getattr(message, "display_role", None) in ("event", "tool"):
+            continue
+        if getattr(message, "kind", "text") == "injected_context":
+            continue
+        first_prompt = _clamp_glance_text(human_prompt(tool, getattr(message, "content", "")))
+        if first_prompt:
             break
 
     tool_calls = 0
     failed_tool_calls = 0
     tool_names: Counter[str] = Counter()
     for message in messages:
-        for raw in getattr(message, "tool_calls", None) or []:
+        for raw in _recorded_calls(tool, message):
             if not isinstance(raw, dict):
                 continue
             tool_calls += 1

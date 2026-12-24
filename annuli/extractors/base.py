@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Iterable, Iterator, Optional
 
 from ..core.models import AUTOMATED_ORIGINS, Role, TitleSource, Tool, UnifiedSession
+from ..utils.injected import first_words_title, human_prompt
 
 logger = logging.getLogger(__name__)
 
@@ -289,16 +290,13 @@ class BaseExtractor(ABC):
 
         first_user_message = ""
         for message in session.messages:
-            if message.role == Role.USER and (message.content or "").strip():
-                first_user_message = message.content.strip()
-                break
+            if message.role == Role.USER and message.kind != "injected_context":
+                first_user_message = human_prompt(session.tool.value, message.content)
+                if first_user_message:
+                    break
 
         if first_user_message:
-            words = first_user_message.split()[:10]
-            title = " ".join(words)
-            if len(title) > 80:
-                title = title[:77] + "..."
-            session.title = title
+            session.title = first_words_title(first_user_message)
             session.title_source = TitleSource.FIRST_MESSAGE
             return
 
@@ -326,6 +324,10 @@ class BaseExtractor(ABC):
                 logger.warning("Ignoring invalid ANNULI_MIN_USER_PROMPTS=%r", override)
         return (min_messages, min_content, min_prompts)
 
+    def _floor_prompt_count(self, session: UnifiedSession) -> int:
+        """User prompts counted against the import floor."""
+        return session.user_prompt_count
+
     def should_import_session(self, session: UnifiedSession) -> bool:
         """
         Determine if a session should be imported based on quality thresholds.
@@ -344,7 +346,7 @@ class BaseExtractor(ABC):
         min_messages, min_content_size, min_user_prompts = self._effective_thresholds()
 
         message_count = len(session.messages)
-        user_prompt_count = session.user_prompt_count
+        user_prompt_count = self._floor_prompt_count(session)
 
         bypassed = False
         if user_prompt_count < min_user_prompts:

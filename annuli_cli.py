@@ -555,7 +555,13 @@ def cmd_export(args):
                         and candidate.exists()
                         and candidate.stat().st_mtime >= session.last_updated.timestamp()
                     )
-                    path = exporter.export_session(export_target, force=redact_exports)
+                    # A newer parser can change what an unchanged transcript says.
+                    old = prior_by_id.get(session.session_id)
+                    reparsed = old is not None and (
+                        int(old.get("parser_version") or 0) < session.parser_version
+                    )
+                    was_current = was_current and not reparsed
+                    path = exporter.export_session(export_target, force=redact_exports or reparsed)
                     merged_paths[session.session_id] = path
                     if not was_current:
                         print(f"  Exported: {path}")

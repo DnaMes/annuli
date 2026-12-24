@@ -39,8 +39,14 @@
         <div class="turn-content assistant-content">
             <div class="flex items-center justify-between mb-2">
                 <div class="role-badge" data-role="assistant">
+                    {#- Before the first prompt, harness context alone is not an agent reply. #}
+                    {%- if not pair.user and not (pair.responses | rejectattr('display_role', 'equalto', 'event') | list) %}
+                    <span class="response-icon response-icon-info" title="Harness context">i</span>
+                    <span>Context</span>
+                    {%- else %}
                     <span class="response-icon" title="{{ style.name }}">AI</span>
                     <span>{{ style.name }}</span>
+                    {%- endif %}
                     {% if pair.model %}<span class="model-chip" title="model">{{ pair.model }}</span>{% endif %}
                     {% if pair.tokens_in %}<span class="token-chip" title="input tokens">↑{{ pair.tokens_in }}</span>{% endif %}
                     {% if pair.tokens_out %}<span class="token-chip" title="output tokens">↓{{ pair.tokens_out }}</span>{% endif %}
