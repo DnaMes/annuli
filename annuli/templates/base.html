@@ -465,6 +465,7 @@
             width: 100%;
             padding: 8px 0 0;
         }
+        .session-find-bar[hidden] { display: none; }
         .session-find-input {
             flex: 1 1 140px;
             min-width: 0;
@@ -607,7 +608,7 @@
         }
         .summary-generate-btn:disabled { opacity: 0.45; cursor: not-allowed; }
         .summary-generate-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-        .summary-cli-hint { margin: 10px 0 4px; font-size: 12px; }
+        .summary-cli-hint { margin: 10px 0 4px; font-size: 11px; color: var(--muted); }
         .summary-cli-command { font-family: ui-monospace, monospace; font-size: 11px; }
         .summary-cli-reason { margin: 0; font-size: 11px; color: var(--muted); }
         .summary-job-status { font-size: 11px; color: var(--muted); margin: 8px 0 0; }
@@ -2598,7 +2599,15 @@
             // sticky header. We run it once instantly, then re-correct once
             // after layout settles (lazy images / code highlighting shift
             // heights). The observer is locked for the duration so it can't
-            // hijack the scroll.
+            // hijack the scroll. A caller that scrolls on to a spot inside the
+            // message (find in session) cancels the pending re-corrections.
+            let jumpFrame = 0;
+            let jumpTimer = 0;
+            function cancelJumpCorrections() {
+                cancelAnimationFrame(jumpFrame);
+                clearTimeout(jumpTimer);
+            }
+            window.annuliCancelJumpCorrections = cancelJumpCorrections;
             function scrollToMessage(id) {
                 const el = document.getElementById(id);
                 if (!el) return false;
@@ -2606,9 +2615,10 @@
                 items.forEach(i => i.classList.remove('active'));
                 const tocItem = items.find(i => i.dataset.toc === id);
                 if (tocItem) tocItem.classList.add('active');
+                cancelJumpCorrections();
                 el.scrollIntoView({ block: 'start' });
-                requestAnimationFrame(() => el.scrollIntoView({ block: 'start' }));
-                setTimeout(() => {
+                jumpFrame = requestAnimationFrame(() => el.scrollIntoView({ block: 'start' }));
+                jumpTimer = setTimeout(() => {
                     el.scrollIntoView({ block: 'start' });
                     jumpLockUntil = Date.now() + 100;
                 }, 320);

@@ -184,7 +184,8 @@
             );
             if (!resp.ok) throw new Error('HTTP ' + resp.status);
             const html = await resp.text();
-            btn.insertAdjacentHTML('beforebegin', html);
+            // Before the button's centring flex row, or the page lays out as columns.
+            btn.parentElement.insertAdjacentHTML('beforebegin', html);
             // One enhancement path for initial and appended blocks: the exported,
             // idempotent enhancer wraps, highlights and wires the copy button (#176).
             if (typeof window.annuliEnhanceCodeBlocks === 'function') {
@@ -339,6 +340,7 @@
             const expandBtn = preview && preview.parentElement.querySelector(':scope > .code-card-expand');
             if (expandBtn) expandBtn.click();
             target.classList.add('find-hit-current');
+            if (window.annuliCancelJumpCorrections) window.annuliCancelJumpCorrections();
             target.scrollIntoView({ block: 'center' });
         }
     }

@@ -271,6 +271,58 @@ def test_search_modal_ignores_a_late_answer_for_an_older_query(page, annuli_site
     assert results.count() == painted
 
 
+def test_find_bar_opens_on_demand_and_keeps_a_late_hit_in_view(page, annuli_site, archive):
+    sync_api = _playwright()
+    records = _session_records("browser-session-01", 1)
+    filler = "\n\n".join(f"Paragraph {i} of a long answer." for i in range(150))
+    records[1]["message"]["content"] = f"{filler}\n\nThe zebrafinch is here."
+    transcript = (
+        archive[0] / ".claude" / "projects" / "-repo-browser-fixture" / "browser-session-01.jsonl"
+    )
+    original = transcript.read_text(encoding="utf-8")
+    transcript.write_text("\n".join(json.dumps(r) for r in records), encoding="utf-8")
+    try:
+        page.goto(f"{annuli_site}/session/browser-session-01?live=1", wait_until="networkidle")
+        bar = page.locator("#sessionFindBar")
+        sync_api.expect(bar).to_be_hidden()
+        page.locator("#sessionFindToggle").click()
+        sync_api.expect(bar).to_be_visible()
+        page.locator("#sessionFindInput").fill("zebrafinch")
+        hit = page.locator("mark.find-hit-current")
+        for step in (None, "#sessionFindNext"):
+            if step:
+                page.locator(step).click()
+            page.wait_for_timeout(900)  # past the debounce and the jump's late re-scroll
+            sync_api.expect(hit).to_be_in_viewport()
+    finally:
+        transcript.write_text(original, encoding="utf-8")
+
+
+def test_find_reaches_a_hit_on_a_page_that_loads_below_the_first(page, annuli_site, archive):
+    sync_api = _playwright()
+    records = []
+    for turn in range(45):
+        for record in _session_records("browser-session-02", 2)[:2]:
+            records.append({**record, "uuid": f"{record['uuid']}-{turn}"})
+    records[-1]["message"] = {"role": "assistant", "content": "The wagtail is here."}
+    transcript = (
+        archive[0] / ".claude" / "projects" / "-repo-browser-fixture" / "browser-session-02.jsonl"
+    )
+    original = transcript.read_text(encoding="utf-8")
+    transcript.write_text("\n".join(json.dumps(r) for r in records), encoding="utf-8")
+    try:
+        page.goto(f"{annuli_site}/session/browser-session-02?live=1", wait_until="networkidle")
+        page.locator("#sessionFindToggle").click()
+        page.locator("#sessionFindInput").fill("wagtail")
+        sync_api.expect(page.locator("mark.find-hit-current")).to_be_in_viewport(timeout=10_000)
+        lefts = page.locator(".message-cluster").evaluate_all(
+            "els => [...new Set(els.map(e => Math.round(e.getBoundingClientRect().left)))]"
+        )
+        assert len(lefts) == 1, f"appended messages are not stacked under the first page: {lefts}"
+    finally:
+        transcript.write_text(original, encoding="utf-8")
+
+
 def test_copy_code_button_writes_clipboard(page, annuli_site):
     sync_api = _playwright()
     page.goto(f"{annuli_site}/session/browser-session-01", wait_until="networkidle")

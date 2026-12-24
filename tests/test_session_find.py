@@ -540,3 +540,31 @@ def test_find_text_after_an_input_element_is_still_searched():
 
     nodes = visible_text_nodes_from_html('<p><input type="checkbox"> after-input</p>')
     assert nodes == [" after-input"]
+
+
+def test_find_ignores_records_merged_into_a_tool_card():
+    """A merged record renders nothing, so counting it gives a hit with nothing to scroll to."""
+    ts = datetime(2026, 1, 1, 12, 0, 0)
+    session = _enrich(
+        UnifiedSession(
+            session_id=SESSION_ID,
+            tool=Tool.CLAUDE_CODE,
+            title="x",
+            created_at=ts,
+            last_updated=ts,
+            project_path="/p",
+            messages=[
+                UnifiedMessage(Role.USER, "go", ts),
+                UnifiedMessage(
+                    Role.ASSISTANT,
+                    "",
+                    ts,
+                    tool_calls=[{"tool": "bash", "input": {}, "output": None, "status": "ok"}],
+                ),
+                UnifiedMessage(Role.USER, f"[Tool Result]\n{NEEDLE}", ts),
+            ],
+        )
+    )
+    assert any(getattr(r, "merged_into_group", False) for r in session.pairs[0]["responses"])
+    data = find_session_matches(session, NEEDLE, per_page=40)
+    assert {m["message"] for m in data["matches"]} == {1}

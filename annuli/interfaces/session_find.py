@@ -172,7 +172,8 @@ def find_session_matches(
             _emit("user", user, 0)
 
         for resp_idx, resp in enumerate(pair.get("responses") or [], start=1):
-            _emit("assistant", resp, resp_idx)
+            if not getattr(resp, "merged_into_group", False):  # not rendered
+                _emit("assistant", resp, resp_idx)
 
     if total > _MAX_MATCHES:
         truncated = True
