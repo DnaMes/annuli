@@ -437,7 +437,14 @@ def format_tool_result(
     duration_ms: Any = None,
     exit_code: int | None = None,
     is_error: bool = False,
+    tool_name: str | None = None,
+    infer_from_text: bool = True,
 ) -> str:
+    """One folded tool-result card with the output as escaped, preformatted text.
+
+    ``infer_from_text=False`` never guesses a failure or exit code from the output:
+    a file that merely mentions "error" must stay folded.
+    """
     text = (text or "").strip()
     if not text:
         text = "(empty output)"
@@ -451,17 +458,30 @@ def format_tool_result(
     status_word = canonical_tool_state(status, is_error=is_error)
     # An unlabelled result is classified from its text — but "unknown" stays the
     # state when nothing hints at a failure (#168).
-    legacy_error = status_word == "unknown" and any(
-        token in lowered for token in ("error", "exception", "traceback", "failed")
+    legacy_error = (
+        infer_from_text
+        and status_word == "unknown"
+        and any(token in lowered for token in ("error", "exception", "traceback", "failed"))
     )
     if status_word == "unknown" and legacy_error:
         status_word = "failed"
 
-    first_line = next((line.strip() for line in lines if line.strip()), "Output")
+    # Antigravity starts every result with timestamps, which would be every summary.
+    first_line = next(
+        (
+            line.strip()
+            for line in lines
+            if line.strip() and not line.startswith(("Created At: ", "Completed At: "))
+        ),
+        "Output",
+    )
+    title = "Tool result"
+    if tool_name:
+        title += f" · {_normalize_tool_name(tool_name)}"
     summary = _safe_preview(first_line, 90)
 
     parsed_exit = exit_code
-    if parsed_exit is None:
+    if parsed_exit is None and infer_from_text:
         exit_match = re.search(r"(?:exit\s*code|code)\s*[:=]?\s*(\d{1,3})", lowered)
         if exit_match:
             try:
@@ -513,7 +533,7 @@ def format_tool_result(
     <details class="action-block tool-result importance-{importance} group"{open_attr}>
         <summary class="tool-call-pill tool-result-pill status-{pill_status}">
             <svg class="action-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m9 18 6-6-6-6"/></svg>
-            <span class="action-title truncate">Tool result</span>
+            <span class="action-title truncate">{html.escape(title)}</span>
             {meta_html}
             <span class="truncate opacity-75">{html.escape(summary)}</span>
         </summary>

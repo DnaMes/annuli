@@ -66,6 +66,14 @@ def is_tool_result_record(message: Any) -> bool:
     return original.lstrip().startswith("[Tool Result]")
 
 
+def tool_result_text(message: Any) -> Optional[str]:
+    """Raw output of a tool-result record (role ``tool`` or ``[Tool Result]``), else None."""
+    if message.role.value != "tool" and not is_tool_result_record(message):
+        return None
+    original = getattr(message, "original_content", None) or message.content or ""
+    return re.sub(r"^\s*\[Tool Result\][ \t]*\n?", "", original)
+
+
 def flat_tool_call(message: Any) -> Optional[Dict[str, Any]]:
     """Parse a flattened ``[Tool: X] args`` block from export-markdown text."""
     raw = (getattr(message, "original_content", None) or message.content or "").strip()

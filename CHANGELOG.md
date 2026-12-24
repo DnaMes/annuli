@@ -7,6 +7,9 @@ The version is the single source of truth in `annuli/__init__.py`.
 
 ### Fixed
 
+- Tool results from OpenCode, Antigravity, Pi and other sources with separate result records
+  show folded and as preformatted text in the session view and the HTML export, no longer as
+  Markdown running through the conversation. A result that only mentions "error" stays folded.
 - The index no longer stores a full copy of a growing transcript on every sync. A
   superseded revision that the next one starts with is kept as a reference; every
   revision stays readable byte for byte. Run `annuli compact-revisions` once to convert

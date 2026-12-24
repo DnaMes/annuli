@@ -3,6 +3,7 @@ from typing import Any, Dict, List, Optional
 
 from annuli.formatting.turns import (
     DEFAULT_NOISE_RULES,
+    tool_result_text,
 )
 from annuli.formatting.turns import (
     attach_result_to_calls as _attach_result,
@@ -15,9 +16,10 @@ from annuli.formatting.turns import (
 )
 from annuli.utils.formatting import format_message as format_message_with_rules
 from annuli.utils.injected import classify_injected_display as _classify_injected_display
+from annuli.utils.text_processing import format_tool_result, strip_ansi
 
 from .session_view_prep import fold_tool_bursts, render_message_body
-from .web_formatting import format_session_event
+from .web_formatting import format_session_event, sanitize_rendered_html
 
 ANSI_ESCAPE_RE = re.compile(r"\x1B\[[0-?]*[ -/]*[@-~]")
 LOCAL_COMMAND_TAG_RE = re.compile(r"</?local-command-[^>]+>", flags=re.IGNORECASE)
@@ -430,6 +432,13 @@ def group_flat_tool_steps(pairs: List[Dict[str, Any]], format_tool_calls_fn) -> 
                 continue
             new_calls = _tool_only_calls(resp)
             if new_calls:
+                if not getattr(resp, "tool_calls", None):
+                    # A flattened record has no result status: take a failure from its
+                    # event only, never from the words in the output.
+                    events = getattr(resp, "tool_events", None) or []
+                    failed = len(events) == 1 and bool(events[0].get("is_error"))
+                    for call in new_calls:
+                        call.update(is_error=failed, infer_from_text=False)
                 run.append(resp)
                 calls.extend(new_calls)
                 shown_outputs = any(call.get("output") for call in new_calls)
@@ -499,6 +508,7 @@ def enrich_session_for_detail(
     prompt_count = 0
     pairs = []
     current_pair = None
+    result_tool = None  # tool of the latest calls, when they all used the same one
 
     def _toc_text(raw_text: str) -> str:
         text = _clean_transcript_noise(raw_text or "")
@@ -523,6 +533,17 @@ def enrich_session_for_detail(
             message.display_role = "tool"
 
         original = getattr(message, "original_content", None) or message.content or ""
+        if message.role.value == "assistant":
+            names = {e.get("name") for e in getattr(message, "tool_events", None) or []}
+            result_tool = names.pop() if len(names) == 1 else None
+        # A role "tool" record is raw output. A leading "[Tool: …]" marks a call
+        # record instead (Pi's bashExecution), which renders as a tool card below.
+        raw_result = (
+            message.role.value == "tool"
+            and not getattr(message, "tool_calls", None)
+            and bool(original.strip())
+            and not original.lstrip().startswith("[Tool:")
+        )
         injected = _classify_injected_display(
             tool,
             message.role.value,
@@ -558,7 +579,17 @@ def enrich_session_for_detail(
                 pairs.append(current_pair)
             current_pair = {"user": message, "responses": []}
 
-        if injected.kind == "slash_prompt" and message.display_role == "user":
+        if raw_result:
+            # Never Markdown: a file or command output must show exactly as written.
+            message.formatted_content = sanitize_rendered_html(
+                format_tool_result(
+                    strip_ansi(tool_result_text(message)),
+                    status=getattr(message, "status", None),
+                    tool_name=result_tool,
+                    infer_from_text=False,
+                )
+            )
+        elif injected.kind == "slash_prompt" and message.display_role == "user":
             message.formatted_content = format_message_content_fn(injected.prompt_title)
         else:
             # Render from STRUCTURED tool_calls when present (prose + paired tool
@@ -576,7 +607,7 @@ def enrich_session_for_detail(
                 getattr(message, "original_content", None) or message.content
             )
 
-        if message.formatted_content:
+        if message.formatted_content and not raw_result:  # would edit the output
             message.formatted_content = _clean_transcript_noise(message.formatted_content)
 
         if message.content or message.reasoning or message.formatted_content:

@@ -55,12 +55,10 @@
                 {%- set resp_role = resp.display_role or (resp.role.value if resp.role else 'assistant') %}
                 {%- if not resp.merged_into_group %}
                 <div class="turn-step" data-role="{{ resp_role }}">
-                    {%- if resp_role in ('tool', 'system', 'info') and resp.role.value != 'user' %}
+                    {#- Tool results need no label: their folded card names itself. #}
+                    {%- if resp_role in ('system', 'info') and resp.role.value != 'user' %}
                     <div class="turn-step-label role-badge" data-role="{{ resp_role }}">
-                        {%- if resp_role == 'tool' %}
-                        <span class="response-icon response-icon-tool" title="Tool result">T</span>
-                        <span>Tool result</span>
-                        {%- elif resp_role == 'system' %}
+                        {%- if resp_role == 'system' %}
                         <span class="response-icon response-icon-system" title="System message">S</span>
                         <span>System</span>
                         {%- else %}

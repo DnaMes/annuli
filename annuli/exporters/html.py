@@ -13,8 +13,10 @@ import html
 import re
 
 from ..core.models import Role, UnifiedSession
+from ..formatting.turns import tool_result_text
 from ..utils.html_sanitize import sanitize_html
 from ..utils.markdown_render import render_markdown
+from ..utils.text_processing import strip_ansi
 from .tool_calls import canonical_tool_calls, tool_call_html
 
 _INLINE_CSS = """\
@@ -118,6 +120,16 @@ def _render_content(content: str) -> str:
     return sanitize_html(render_markdown(content))
 
 
+def _render_tool_result(output: str) -> str:
+    """Folded, escaped, preformatted tool output; never parsed as Markdown."""
+    body = strip_ansi(output).strip("\n")
+    first = next((line.strip() for line in body.splitlines() if line.strip()), "Output")
+    return (
+        f"<details><summary>Tool result: {html.escape(first[:90])}</summary>"
+        f'<div class="detail-body"><pre><code>{html.escape(body)}</code></pre></div></details>'
+    )
+
+
 def _render_paragraphs(text: str) -> str:
     """Escaped paragraph fallback, used only when ``markdown`` is unavailable."""
     """Escape text and split blank-line-separated blocks into <p> elements."""
@@ -163,7 +175,8 @@ def render_session_html(session: UnifiedSession) -> str:
             time_str = ""
 
         body_parts: list[str] = []
-        rendered = _render_content(msg.content or "")
+        output = tool_result_text(msg)
+        rendered = _render_tool_result(output) if output else _render_content(msg.content or "")
         if rendered:
             body_parts.append(rendered)
 

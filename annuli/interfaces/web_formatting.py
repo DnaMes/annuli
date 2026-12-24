@@ -636,6 +636,7 @@ def format_tool_calls(tool_calls, tool_events=None):
                     duration_ms=duration_ms,
                     exit_code=exit_code if isinstance(exit_code, int) else None,
                     is_error=is_error,
+                    infer_from_text=tc.get("infer_from_text", True),
                 )
             )
         rendered.append("\n".join(parts))
