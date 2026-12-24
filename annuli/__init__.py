@@ -12,7 +12,7 @@ Data dir is ``~/.annuli``.
 import os
 import sys
 
-__version__ = "2.5.1"
+__version__ = "2.6.0"
 
 _LEGACY_ENV_PREFIX = "LORE_"
 _ENV_PREFIX = "ANNULI_"

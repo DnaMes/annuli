@@ -5,6 +5,8 @@ The version is the single source of truth in `annuli/__init__.py`.
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-12-24
+
 ### Added
 
 - [docs/TOOL-COVERAGE.md](docs/TOOL-COVERAGE.md) lists for every tool how the session page was

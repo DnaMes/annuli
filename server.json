@@ -8,13 +8,13 @@
     "url": "https://github.com/DnaMes/annuli",
     "source": "github"
   },
-  "version": "2.5.1",
+  "version": "2.6.0",
   "packages": [
     {
       "registryType": "pypi",
       "registryBaseUrl": "https://pypi.org",
       "identifier": "annuli",
-      "version": "2.5.1",
+      "version": "2.6.0",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"
