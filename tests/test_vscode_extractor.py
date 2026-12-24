@@ -362,3 +362,166 @@ def test_oversized_session_file_is_skipped_not_parsed(monkeypatch, tmp_path):
     assert "small" in ids
     assert "huge" not in ids
     assert ex.skip_counts.get("oversized_session_file") == 1
+
+
+# ---------------------------------------------------------------------------
+# Mutation log, tool calls and thinking as microsoft/vscode writes them (#225)
+# ---------------------------------------------------------------------------
+
+
+def _tool_part(call_id: str, tool_id: str, **extra) -> dict:
+    return {
+        "kind": "toolInvocationSerialized",
+        "toolCallId": call_id,
+        "toolId": tool_id,
+        "invocationMessage": {"value": f"Running {tool_id}"},
+        "isConfirmed": {"type": 1},
+        "isComplete": True,
+        "startedAt": 1_700_000_012_000,
+        "completedAt": 1_700_000_013_500,
+        **extra,
+    }
+
+
+def _agent_request() -> dict:
+    return {
+        "requestId": "r1",
+        "timestamp": 1_700_000_010_000,
+        "modelId": "copilot/example-model",
+        "message": {"text": "Why does the import fail?", "parts": []},
+        "response": [
+            {"kind": "thinking", "value": ["Look at", "the parser."], "id": "t1"},
+            {"value": "Reading "},
+            {"kind": "inlineReference", "inlineReference": {"path": "/w/a/parser.py"}},
+            {"value": " first."},
+            # An id of its own, as older builds write it.
+            _tool_part("part-1", "copilot_readFile"),
+            _tool_part("part-2", "copilot_readFile", resultError="File not found"),
+            {"value": "\n```\n"},
+            {"kind": "codeblockUri", "uri": {"path": "/w/a/parser.py"}},
+            {"kind": "textEditGroup", "edits": []},
+            {"value": "\n```\n"},
+            {"value": "The parser drops the last row."},
+        ],
+        "result": {
+            "metadata": {
+                "toolCallRounds": [
+                    {
+                        "id": "round-1",
+                        "toolCalls": [
+                            {"id": "c1", "name": "read_file", "arguments": '{"filePath": "a.py"}'},
+                            {"id": "c2", "name": "read_file", "arguments": '{"filePath": "b.py"}'},
+                        ],
+                    }
+                ],
+                "toolCallResults": {
+                    "c1": {
+                        "content": [
+                            {
+                                "value": {
+                                    "node": {
+                                        "type": 1,
+                                        "children": [
+                                            {"type": 2, "text": "line one"},
+                                            {"type": 2, "text": "line two", "lineBreakBefore": 1},
+                                        ],
+                                    }
+                                }
+                            }
+                        ]
+                    }
+                },
+            }
+        },
+        "modelState": {"value": 1, "completedAt": 1_700_000_020_000},
+    }
+
+
+def _extract(home: Path, monkeypatch, name: str, records: list[dict]):
+    path = _chat_sessions_dir(home) / f"{name}.jsonl"
+    path.write_text("\n".join(json.dumps(r) for r in records), encoding="utf-8")
+    monkeypatch.setenv("HOME", str(home))
+    return list(VSCodeCopilotExtractor().extract_sessions())
+
+
+def test_requests_in_the_initial_record_are_read(monkeypatch, tmp_path):
+    """After a compaction the whole chat is in the kind-0 record."""
+    header = {"kind": 0, "v": {"version": 3, "sessionId": "full", "requests": [_agent_request()]}}
+    [session] = _extract(tmp_path, monkeypatch, "full", [header])
+    prompt, step, answer = session.messages
+    assert prompt.content == "Why does the import fail?"
+    assert step.content == "Reading `parser.py` first."
+    assert step.reasoning == "Look at\nthe parser."
+    assert step.model == "copilot/example-model"
+    first, second = step.tool_calls
+    assert (first["name"], first["input"]) == ("read_file", {"filePath": "a.py"})
+    assert (first["output"], first["status"]) == ("line one\nline two", "completed")
+    assert first["duration_ms"] == 1500
+    assert (second["output"], second["status"]) == ("File not found", "failed")
+    assert answer.content == "The parser drops the last row."
+    assert (session.last_updated - prompt.timestamp).total_seconds() == 10
+
+
+def test_log_records_apply_to_their_path(monkeypatch, tmp_path):
+    second = {"requestId": "r2", "message": "And now?", "response": [{"value": "draft"}]}
+    records = [
+        {"kind": 0, "v": {"sessionId": "log", "requests": [], "customTitle": "Old"}},
+        {"kind": 2, "k": ["requests"], "v": [_agent_request()]},
+        {"kind": 2, "k": ["requests"], "v": [second, {"requestId": "r3", "message": "gone"}]},
+        {"kind": 2, "k": ["requests", 1, "response"], "i": 0, "v": [{"value": "Fixed."}]},
+        {"kind": 2, "k": ["requests"], "i": 2, "v": []},
+        {"kind": 1, "k": ["customTitle"], "v": "New"},
+        {"kind": 3, "k": ["inputState"]},
+        {"kind": 1, "k": ["requests", 9, "vote"], "v": 1},
+    ]
+    [session] = _extract(tmp_path, monkeypatch, "log", records)
+    assert session.title == "New"
+    assert [m.content for m in session.messages[-2:]] == ["And now?", "Fixed."]
+
+
+def test_tool_result_shapes_without_model_metadata(monkeypatch, tmp_path):
+    parts = [
+        _tool_part(
+            "c1",
+            "run_in_terminal",
+            toolSpecificData={
+                "kind": "terminal",
+                "commandLine": {"original": "ls", "userEdited": "ls -a"},
+                "terminalCommandOutput": {"text": "no such file"},
+                "terminalCommandState": {"exitCode": 2},
+            },
+        ),
+        _tool_part(
+            "c2",
+            "mcp_docs_search",
+            resultDetails={
+                "input": '{"q": "tides"}',
+                "output": [{"type": "embed", "isText": True, "value": "3 hits"}],
+                "isError": False,
+            },
+        ),
+        _tool_part("c3", "copilot_fetch", isConfirmed={"type": 0}),
+        _tool_part("c4", "copilot_think", isComplete=False),
+    ]
+    request = {"requestId": "r1", "message": {"text": "go"}, "response": parts}
+    [session] = _extract(
+        tmp_path, monkeypatch, "shapes", [{"kind": 0, "v": {"requests": [request]}}]
+    )
+    shell, search, fetch, think = session.messages[1].tool_calls
+    assert (shell["input"], shell["output"]) == ({"command": "ls -a"}, "no such file")
+    assert (shell["status"], shell["exit_code"]) == ("failed", 2)
+    assert (search["input"], search["output"]) == ({"q": "tides"}, "3 hits")
+    assert fetch["status"] == "cancelled"
+    assert think["status"] is None
+
+
+def test_empty_window_chats_and_encoded_project_paths(monkeypatch, tmp_path):
+    _write_workspace_json(tmp_path, "ws-abc", "file:///home/user/my%20repo")
+    user = tmp_path / ".config" / "Code" / "User"
+    empty = user / "globalStorage" / "emptyWindowChatSessions"
+    empty.mkdir(parents=True)
+    state = {"requests": [_agent_request()]}
+    (empty / "no-folder.json").write_text(json.dumps(state), encoding="utf-8")
+    sessions = _extract(tmp_path, monkeypatch, "in-folder", [{"kind": 0, "v": state}])
+    projects = {s.session_id: s.project_path for s in sessions}
+    assert projects == {"in-folder": "/home/user/my repo", "no-folder": None}
