@@ -551,8 +551,8 @@ def test_command_code_extractor_registered():
     assert Tool.COMMAND_CODE in tools
 
 
-def test_parser_version_is_one():
-    assert CommandCodeExtractor.PARSER_VERSION == 1
+def test_parser_version():
+    assert CommandCodeExtractor.PARSER_VERSION == 2
 
 
 # ---------------------------------------------------------------------------

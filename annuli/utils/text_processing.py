@@ -430,6 +430,46 @@ TOOL_OUTPUT_FOLD_AFTER = 12
 TOOL_OUTPUT_PREVIEW_LINES = 10
 
 
+_TEXT_PART_TYPES = ("text", "input_text", "output_text")
+_HALF_ESCAPE_RE = re.compile(r"(?<!\\)((?:\\\\)*)\\(?:u[0-9a-fA-F]{0,3})?$")
+
+
+def unwrap_text_parts(text: str) -> str:
+    """Tool output stored as a JSON list of content parts (Codex), as its text.
+
+    An image part shows as ``[image]``. Any other shape stays as is.
+    """
+    if not text.lstrip().startswith("[{"):
+        return text
+    body = text.strip()
+    cut = body.endswith("\n[truncated]")
+    if cut:
+        # The extractor cut inside a string: drop a half escape, close string, part and list.
+        body = _HALF_ESCAPE_RE.sub(r"\1", body.removesuffix("\n[truncated]")) + '"}]'
+    try:
+        parts = json.loads(body)
+    except (ValueError, RecursionError):
+        return text
+    if not (
+        isinstance(parts, list)
+        and all(
+            isinstance(p, dict)
+            and (
+                p.get("type") == "input_image"
+                or (
+                    p.get("type") in _TEXT_PART_TYPES
+                    and set(p) == {"type", "text"}
+                    and isinstance(p["text"], str)
+                )
+            )
+            for p in parts
+        )
+    ):
+        return text
+    unwrapped = "\n".join(p.get("text", "[image]") for p in parts)
+    return unwrapped + "\n[truncated]" if cut else unwrapped
+
+
 def format_tool_result(
     text: str,
     *,
@@ -445,7 +485,7 @@ def format_tool_result(
     ``infer_from_text=False`` never guesses a failure or exit code from the output:
     a file that merely mentions "error" must stay folded.
     """
-    text = (text or "").strip()
+    text = unwrap_text_parts(text or "").strip()
     if not text:
         text = "(empty output)"
     if isinstance(exit_code, bool) or not isinstance(exit_code, int):

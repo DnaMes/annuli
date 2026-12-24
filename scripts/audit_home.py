@@ -55,6 +55,8 @@ The slice `[:-1]` assumes a trailing newline:
 ```python
 rows = text.splitlines()
 ```"""
+# Said in the same stored message as a tool call, after it.
+AFTER_CALL = "Reading the importer first: the **last row** is what goes missing."
 ANSWERS = (
     ANSWER,
     "One test fails: `test_last_row` expects 24 rows and gets 23.",
@@ -238,7 +240,11 @@ def _cline_like(home: Path, project: Path, extension: str, task_id: str, meta: b
     env = "<environment_details>\n# VSCode Visible Files\ntide/importer.py\n</environment_details>"
     history = [
         {"role": "user", "content": [text(f"<task>\n{PROMPTS[0]}\n</task>"), text(env)]},
-        says({"type": "thinking", "thinking": THINKING}, use("t1", "read_file", READ_ARGS)),
+        says(
+            {"type": "thinking", "thinking": THINKING},
+            use("t1", "read_file", READ_ARGS),
+            text(AFTER_CALL),
+        ),
         {"role": "user", "content": [result("t1", FILE_TEXT), text(env)]},
         says(text(ANSWERS[0])),
         {"role": "user", "content": [text(PROMPTS[1]), text(env)]},
@@ -299,6 +305,7 @@ def goose(home: Path, project: Path) -> None:
             [
                 {"type": "thinking", "thinking": THINKING, "signature": "sig"},
                 request("c1", "developer__text_editor", READ_ARGS),
+                text(AFTER_CALL),
             ],
         ),
         ("user", [response("c1", FILE_TEXT)]),
@@ -350,12 +357,17 @@ def crush(home: Path, project: Path) -> None:
         ("user", [part("text", text=PROMPTS[0])]),
         (
             "assistant",
-            [part("reasoning", thinking=THINKING), *tool("c1", "view", READ_ARGS, FILE_TEXT)],
+            [
+                part("reasoning", thinking=THINKING),
+                *tool("c1", "view", READ_ARGS, FILE_TEXT),
+                part("text", text=ANSWERS[0]),
+            ],
         ),
-        ("assistant", [part("text", text=ANSWERS[0])]),
         ("user", [part("text", text=PROMPTS[1])]),
-        ("assistant", tool("c2", "bash", TEST_ARGS, TEST_TEXT)),
-        ("assistant", [part("text", text=ANSWERS[1])]),
+        (
+            "assistant",
+            [*tool("c2", "bash", TEST_ARGS, TEST_TEXT), part("text", text=ANSWERS[1])],
+        ),
         ("user", [part("text", text=PROMPTS[2])]),
         ("assistant", [part("text", text=ANSWERS[2])]),
     ]
@@ -427,7 +439,7 @@ def zed(home: Path, project: Path) -> None:
     def agent(blocks: list, results: dict | None = None) -> dict:
         return {"Agent": {"content": blocks, "tool_results": results or {}}}
 
-    def step(cid: str, name: str, args: dict, output: str) -> dict:
+    def step(cid: str, name: str, args: dict, output: str, answer: str) -> dict:
         use = {"id": cid, "name": name, "input": args, "is_input_complete": True}
         result = {
             "tool_use_id": cid,
@@ -435,17 +447,16 @@ def zed(home: Path, project: Path) -> None:
             "is_error": False,
             "content": {"Text": output},
         }
-        return agent([{"Thinking": {"text": THINKING}}, {"ToolUse": use}], {cid: result})
+        blocks = [{"Thinking": {"text": THINKING}}, {"ToolUse": use}, {"Text": answer}]
+        return agent(blocks, {cid: result})
 
     data = {
         "title": "",
         "messages": [
             user("u1", PROMPTS[0]),
-            step("c1", "read_file", READ_ARGS, FILE_TEXT),
-            agent([{"Text": ANSWERS[0]}]),
+            step("c1", "read_file", READ_ARGS, FILE_TEXT, ANSWERS[0]),
             user("u2", PROMPTS[1]),
-            step("c2", "terminal", TEST_ARGS, TEST_TEXT),
-            agent([{"Text": ANSWERS[1]}]),
+            step("c2", "terminal", TEST_ARGS, TEST_TEXT, ANSWERS[1]),
             user("u3", PROMPTS[2]),
             agent([{"Text": ANSWERS[2]}]),
         ],

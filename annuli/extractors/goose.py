@@ -15,6 +15,7 @@ from typing import Any, Dict, Iterator, List, Optional, Set, Tuple
 from ..core.models import Role, TitleSource, Tool, UnifiedMessage, UnifiedSession
 from ..utils.paths import make_thread_id
 from ..utils.sqlite_copy import copy_sqlite_with_sidecars
+from ..utils.tool_text import call_line
 from .base import BaseExtractor
 from .cursor_agent import is_secret_field_name
 from .sqlite_common import (
@@ -40,7 +41,7 @@ from .sqlite_common import (
 
 logger = logging.getLogger(__name__)
 
-PARSER_VERSION = 1
+PARSER_VERSION = 2
 
 _SESSION_FIELDS = (
     "id",
@@ -69,7 +70,7 @@ class GooseExtractor(BaseExtractor):
     """Reads Goose ``sessions.db`` via scratch copies (never opens originals)."""
 
     tool = Tool.GOOSE
-    PARSER_VERSION = 1
+    PARSER_VERSION = 2
 
     def __init__(self, goose_roots: Optional[List[Path]] = None) -> None:
         self.goose_roots = goose_roots
@@ -432,7 +433,7 @@ def _parse_row_blocks(
                     args_suffix = render_tool_arguments(
                         value.get("arguments"), is_secret_field_name
                     )
-            text_parts.append(f"[Tool: {name}]{args_suffix}")
+            text_parts.append(call_line(name, args_suffix))
             event_idx = len(tool_events)
             tool_events.append(
                 {

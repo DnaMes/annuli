@@ -18,6 +18,7 @@ from annuli.utils.formatting import format_message as format_message_with_rules
 from annuli.utils.injected import classify_injected_display as _classify_injected_display
 from annuli.utils.injected import first_words_title, split_injected
 from annuli.utils.text_processing import format_tool_result, strip_ansi
+from annuli.utils.tool_text import iter_calls, join_call_args
 
 from .session_view_prep import fold_tool_bursts, render_message_body
 from .web_formatting import format_session_event, sanitize_rendered_html
@@ -361,7 +362,8 @@ def normalize_session_messages_for_display(
         message.content = _format_message_for_tool(
             tool,
             role,
-            original,
+            # before the rules below rewrite lines a call's arguments would no longer match
+            join_call_args(original, getattr(message, "tool_calls", None)),
             provider_rules,
         )
 
@@ -488,6 +490,14 @@ def _retitle_from_prompt(session, original: str, human: str) -> None:
     title = _plain(getattr(session, "title", "")).removesuffix("...")
     if human and _plain(original).startswith(title) and not _plain(human).startswith(title):
         session.title = first_words_title(human)
+
+
+def _mark_output(content: str) -> str:
+    """Label what follows a role "tool" record's call as its result, so it folds."""
+    first = next(iter_calls(content), None)
+    if not first or not content[first[3] :].strip():
+        return content
+    return f"{content[: first[3]]}\n[Tool Result]\n{content[first[3] :].lstrip(chr(10))}"
 
 
 def enrich_session_for_detail(
@@ -619,6 +629,10 @@ def enrich_session_for_detail(
                 format_message_content_fn=format_message_content_fn,
                 format_tool_calls_fn=format_tool_calls_fn,
             )
+
+        if message.role.value == "tool" and original.lstrip().startswith("[Tool:"):
+            # A call record that carries its own output (Pi's bashExecution).
+            message.formatted_content = format_message_content_fn(_mark_output(message.content))
 
         if message.display_role == "tool" and message.role.value == "user":
             # Render the raw block so it becomes a folded "Tool result" card, not prose.

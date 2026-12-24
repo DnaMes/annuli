@@ -14,6 +14,7 @@ from ..utils.home_discovery import discover_home_marker_paths
 from ..utils.paths import make_thread_id
 from ..utils.sqlite_copy import copy_sqlite_with_sidecars
 from ..utils.text_processing import decode_hex_or_str
+from ..utils.tool_text import call_line
 from .base import BaseExtractor
 from .cursor_agent import (
     agent_transcripts_available,
@@ -62,7 +63,7 @@ def _safe_ts(value: Any, fallback: datetime) -> datetime:
 class CursorExtractor(BaseExtractor):
     """Extract chat history from Cursor IDE."""
 
-    PARSER_VERSION = 4
+    PARSER_VERSION = 5
 
     def __init__(self):
         self.db_path = Path.home() / ".config" / "Cursor" / "User" / "globalStorage" / "state.vscdb"
@@ -478,7 +479,7 @@ class CursorExtractor(BaseExtractor):
                     v_str = v_str[:_MAX_TOOL_ARG_CHARS]
                 rendered.append(f"{key}={v_str}")
         suffix = (" " + " ".join(rendered)) if rendered else ""
-        return f"[Tool: {tool_name}]{suffix}"
+        return call_line(tool_name, suffix)
 
     def _parse_sidebar_tab(self, tab: dict) -> Optional[UnifiedSession]:
         tab_id = tab.get("tabId", "unknown")

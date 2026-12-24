@@ -1216,8 +1216,8 @@ def test_hermes_extractor_registered():
     assert Tool.HERMES in tools
 
 
-def test_parser_version_is_one():
-    assert HermesExtractor.PARSER_VERSION == 1
+def test_parser_version():
+    assert HermesExtractor.PARSER_VERSION == 2
 
 
 def _mini_db(path, session_id, profile_title):

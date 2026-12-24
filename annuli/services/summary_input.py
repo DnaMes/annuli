@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from typing import Sequence
 
 from ..core.models import Role, UnifiedMessage
+from ..utils.tool_text import drop_legacy, remove_calls
 
 COMPRESSOR_VERSION = 1
 
@@ -113,6 +114,8 @@ def from_unified(messages: Sequence[UnifiedMessage], *, first_seq: int = 1) -> l
             kind = "text"
         raw_events = getattr(msg, "tool_events", None) or []
         events: tuple[dict, ...] = tuple(e for e in raw_events if isinstance(e, dict))
+        if role == "assistant" and not getattr(msg, "tool_calls", None):
+            content = drop_legacy(content)  # may be call input: not the assistant's words
         out.append(
             SummaryMessage(
                 seq=first_seq + idx,
@@ -199,6 +202,9 @@ def extract_artifacts(messages: Sequence[SummaryMessage]) -> Artifacts:
             ix = bisect.bisect_left(tool_starts, start)  # next "\n[Tool:" without slicing
             end = tool_starts[ix] if ix < len(tool_starts) else len(content)
             chunk = content[start:end]
+            header_args = chunk.split("\n", 1)[0]
+            if header_args.strip():  # the call is its header line: the rest is answer text
+                chunk = header_args
             cmd = _extract_command_from_block(chunk)
             if cmd and cmd not in seen_cmd and len(commands) < _MAX_COMMANDS:
                 seen_cmd.add(cmd)
@@ -239,25 +245,7 @@ def _head_tail_elide(text: str, cap: int, head: int, tail: int) -> tuple[str, bo
 
 
 def _is_tool_only_assistant(content: str) -> bool:
-    if "[Tool:" not in content:
-        return False
-    lines = content.splitlines()
-    i = 0
-    saw_tool = False
-    while i < len(lines):
-        ln = lines[i]
-        if _TOOL_LINE_RE.match(ln):
-            saw_tool = True
-            i += 1
-            while i < len(lines) and not _TOOL_LINE_RE.match(lines[i]):
-                if lines[i].strip().startswith("[Tool Result]"):
-                    return False
-                i += 1
-        elif not ln.strip():
-            i += 1
-        else:
-            return False
-    return saw_tool
+    return "[Tool:" in content and not remove_calls(content).strip()
 
 
 def _is_tool_result(role: str, content: str) -> bool:

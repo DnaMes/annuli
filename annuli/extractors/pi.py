@@ -18,6 +18,7 @@ from ..core.models import Role, TitleSource, Tool, UnifiedMessage, UnifiedSessio
 from ..utils.datetime import make_naive, parse_timestamp
 from ..utils.home_discovery import discover_home_marker_paths
 from ..utils.paths import make_thread_id
+from ..utils.tool_text import call_line
 from .base import BaseExtractor
 
 logger = logging.getLogger(__name__)
@@ -61,7 +62,7 @@ class PiExtractor(BaseExtractor):
     """Extracts chat history from Pi coding agent and sibling v3 tree JSONL transcripts."""
 
     tool = Tool.PI
-    PARSER_VERSION = 1
+    PARSER_VERSION = 2
 
     def __init__(self, base_paths: Optional[List[Path]] = None) -> None:
         if base_paths is not None:
@@ -579,7 +580,7 @@ class PiExtractor(BaseExtractor):
                             v_str = v_str[:_MAX_TOOL_ARG_CHARS]
                         rendered_args.append(f"{k}={v_str}")
                 args_suffix = (" " + " ".join(rendered_args)) if rendered_args else ""
-                text_parts.append(f"[Tool: {tool_name}]{args_suffix}")
+                text_parts.append(call_line(tool_name, args_suffix))
 
                 # Tool event status from matching toolResult
                 result_info = (

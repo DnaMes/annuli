@@ -15,9 +15,11 @@ from annuli.utils.injected import classify_injected_display
 from annuli.utils.text_processing import (
     _canonical_tool_status,
     tool_call_target,
+    unwrap_text_parts,
 )
+from annuli.utils.tool_text import fence_legacy, iter_calls
 
-_TOOL_ONLY_RE = re.compile(r"^\[Tool:\s*([^\]]+)\]\s*(.*)\Z", flags=re.DOTALL)
+_DETAILS_RE = re.compile(r"<details>.*?</details>", flags=re.DOTALL)
 _EXIT_CODE_RE = re.compile(r"^\s*Exit code (\d+)")
 _EXPORT_TOOL_STATUS_RE = re.compile(r"<summary>Tool:[^<]*?\u2014\s*(\w+)\s*</summary>")
 
@@ -75,15 +77,21 @@ def tool_result_text(message: Any) -> Optional[str]:
 
 
 def flat_tool_call(message: Any) -> Optional[Dict[str, Any]]:
-    """Parse a flattened ``[Tool: X] args`` block from export-markdown text."""
+    """Parse a flattened ``[Tool: X] args`` block from export-markdown text.
+
+    None when the record holds anything besides that one call, so no answer text is lost.
+    """
     raw = (getattr(message, "original_content", None) or message.content or "").strip()
-    match = _TOOL_ONLY_RE.match(raw)
-    if not match or "[Tool:" in match.group(2):
+    first = next(iter_calls(raw), None)
+    if not first or first[1] != 0:
         return None
-    body = match.group(2)
+    name, _start, args_start, end = first
+    if _DETAILS_RE.sub("", raw[end:]).strip():
+        return None
+    body = raw[args_start:].strip()
     status = _EXPORT_TOOL_STATUS_RE.search(body)
     return {
-        "tool": match.group(1).strip(),
+        "tool": name.strip(),
         "input": body.split("<details>", 1)[0].strip(),
         "output": None,
         "status": status.group(1) if status else None,
@@ -99,7 +107,7 @@ def tool_only_calls(message: Any) -> Optional[List[Dict[str, Any]]]:
     if not structured:
         flat = flat_tool_call(message)
         return [flat] if flat else None
-    if strip_tool_blocks(message.content or "").strip():
+    if strip_tool_blocks(message.content or "", structured).strip():
         return None
     events = getattr(message, "tool_events", None) or []
     aligned = len(events) == len(structured)
@@ -274,7 +282,7 @@ def _segments_from_responses(responses: List[Any]) -> List[MarkdownSegment]:
 
         content = resp.content or ""
         if getattr(resp, "tool_calls", None):
-            prose = strip_tool_blocks(content).strip()
+            prose = strip_tool_blocks(content, resp.tool_calls).strip()
             if prose:
                 segments.append(MarkdownSegment(kind="prose", text=prose))
             folded = fold_tool_bursts(list(resp.tool_calls))
@@ -303,6 +311,8 @@ def _segments_from_responses(responses: List[Any]) -> List[MarkdownSegment]:
             continue
 
         if content.strip():
+            if role_val == "assistant":
+                content = fence_legacy(content)
             segments.append(MarkdownSegment(kind="prose", text=content))
 
     _flush_calls()
@@ -455,7 +465,7 @@ def _tool_label(name: str) -> str:
 
 def _render_tool_output(output: str) -> List[str]:
     lines: List[str] = []
-    body = (output or "").strip()
+    body = unwrap_text_parts(output or "").strip()
     if not body:
         return lines
     text_lines = body.splitlines()

@@ -28,6 +28,16 @@ The version is the single source of truth in `annuli/__init__.py`.
   environment details to them. Gemini CLI tool output shows as text instead of JSON, and its
   thinking is no longer repeated under the answer. Qwen Code sessions end at their last
   record instead of at the file's modification time.
+- Answer text that follows a tool call in the same message shows on the session page and in the
+  Markdown export instead of disappearing into the folded call card, and Cline, Roo Code and Kilo Code keep
+  a tool result when you typed text in the same turn. Tools without structured calls now store each call
+  on one line (line breaks in arguments show as `⏎`), so the next `annuli export --all` re-reads these
+  sessions. In rows from older imports, text after a call line may be call input or an answer: it shows
+  as written under "Call input or following text (older import)", never as Markdown, and is left out of
+  summaries.
+- A message with ten or more tool calls no longer shows the first call's card in place of later ones.
+- Tool output stored as a list of content parts (Codex) shows as text instead of JSON, also when
+  it was cut off at import; an image part shows as `[image]`.
 - Find in session: the bar stays hidden until opened, a hit late in a long message or inside a
   folded card stays in view, and a tool result folded into its call card no longer adds a
   match that is not on the page.

@@ -12,6 +12,7 @@ from typing import Any, Dict, Iterator, List, Optional, Tuple
 from ..core.models import Role, TitleSource, Tool, UnifiedMessage, UnifiedSession
 from ..utils.datetime import make_naive, parse_timestamp
 from ..utils.paths import make_thread_id
+from ..utils.tool_text import call_line
 from .base import BaseExtractor
 
 logger = logging.getLogger(__name__)
@@ -62,7 +63,7 @@ class CommandCodeExtractor(BaseExtractor):
     """Extracts chat history from Command Code project transcripts under ~/.commandcode."""
 
     tool = Tool.COMMAND_CODE
-    PARSER_VERSION = 1
+    PARSER_VERSION = 2
     AUTOMATED_BYPASSES_PROMPT_FLOOR = True
 
     def __init__(self, projects_root: Optional[Path] = None) -> None:
@@ -703,7 +704,7 @@ class CommandCodeExtractor(BaseExtractor):
                         v_str = v_str[:_MAX_TOOL_ARG_CHARS]
                     rendered_args.append(v_str)
                 suffix = (" " + " ".join(rendered_args)) if rendered_args else ""
-                text_parts.append(f"[Tool: {tool_name}]{suffix}")
+                text_parts.append(call_line(tool_name, suffix))
                 use_id = block.get("id")
                 is_error = bool(tool_results.get(use_id)) if isinstance(use_id, str) else False
                 status = "failed" if is_error else "completed"

@@ -25,6 +25,7 @@ from annuli.utils.markdown_render import (
     thread_local_markdown_parser as thread_local_markdown_parser,
 )
 from annuli.utils.text_processing import strip_ansi
+from annuli.utils.tool_text import OLD_TEXT_LABEL, iter_calls, legacy_spans
 
 _COMPARE_STRIP_RE = re.compile(r"[\W_]+", re.UNICODE)
 
@@ -276,6 +277,22 @@ def sanitize_rendered_html(rendered_html: str) -> str:
     return sanitize_html(rendered_html)
 
 
+def _old_text_block(text: str) -> str:
+    """Legacy text after a call: labelled, escaped, preformatted and never folded away."""
+    from annuli.utils.text_processing import TOOL_OUTPUT_FOLD_AFTER, TOOL_OUTPUT_PREVIEW_LINES
+
+    preview = (
+        f' data-preview-lines="{TOOL_OUTPUT_PREVIEW_LINES}"'
+        if text.count("\n") >= TOOL_OUTPUT_FOLD_AFTER
+        else ""
+    )
+    return (
+        f'<div class="action-meta">{OLD_TEXT_LABEL}</div>'
+        f'<pre class="action-output"{preview}><code class="language-plaintext">'
+        f"{html.escape(text)}</code></pre>"
+    )
+
+
 @threadsafe_lru_cache(maxsize=4096)
 def _format_message_content_cached(raw_content: str) -> str:
     """Format message content with caching for performance."""
@@ -293,6 +310,12 @@ def _format_message_content_cached(raw_content: str) -> str:
         nonlocal placeholder_idx
         placeholder_idx += 1
         return f"{prefix}{placeholder_idx}"
+
+    # First, so that no rule below reads markup in it.
+    for start, end in reversed(legacy_spans(content)):
+        k = next_key("OLDTEXT")
+        placeholders[k] = _old_text_block(content[start:end].strip("\n"))
+        content = f"{content[:start]}\n\n{k}\n\n{content[end:]}"
 
     def repl_think(m):
         k = next_key("THINK")
@@ -354,17 +377,16 @@ def _format_message_content_cached(raw_content: str) -> str:
         flags=re.DOTALL,
     )
 
-    def repl_call(m):
+    pieces = []
+    position = 0
+    for name, start, args_start, end in iter_calls(content):
         k = next_key("TOOLCALL")
-        placeholders[k] = format_tool_display(m.group(1), m.group(2))
-        return k
-
-    content = re.sub(
-        r"\[Tool:\s*([^\]]+)\]\s*(.*?)(?=\n\[Tool:|\n\[Tool Result\]|\nTOOLRES\d+|\Z)",
-        repl_call,
-        content,
-        flags=re.DOTALL,
-    )
+        placeholders[k] = format_tool_display(name, content[args_start:end])
+        # A blank line on both sides: the card is a block, the answer after it is Markdown.
+        pieces += [content[position:start], f"\n\n{k}\n\n"]
+        position = end
+    pieces.append(content[position:])
+    content = "".join(pieces)
 
     if markdown:
         content = render_markdown(content)
@@ -379,7 +401,8 @@ def _format_message_content_cached(raw_content: str) -> str:
     else:
         content = html.escape(content).replace("\n", "<br>")
 
-    for k, v in placeholders.items():
+    # Newest first: TOOLCALL1 is also the start of TOOLCALL10.
+    for k, v in reversed(list(placeholders.items())):
         content = content.replace(f"<p>{k}</p>", v).replace(k, v)
 
     # Final sanitization pass over the fully-composed string; catches any

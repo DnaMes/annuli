@@ -16,6 +16,7 @@ from ..core.models import Role, TitleSource, Tool, UnifiedMessage, UnifiedSessio
 from ..utils.datetime import make_naive, parse_timestamp
 from ..utils.paths import make_thread_id
 from ..utils.sqlite_copy import copy_sqlite_with_sidecars
+from ..utils.tool_text import call_line
 from .base import BaseExtractor
 
 logger = logging.getLogger(__name__)
@@ -169,7 +170,7 @@ class HermesExtractor(BaseExtractor):
     """Reads ``~/.hermes/profiles/*/state.db`` and ``~/.hermes/state.db`` via scratch copies."""
 
     tool = Tool.HERMES
-    PARSER_VERSION = 1
+    PARSER_VERSION = 2
     AUTOMATED_BYPASSES_PROMPT_FLOOR = True
 
     def __init__(self, hermes_root: Optional[Path] = None) -> None:
@@ -657,7 +658,7 @@ class HermesExtractor(BaseExtractor):
                     if len(args_text) > _MAX_TOOL_ARG_CHARS:
                         args_text = args_text[:_MAX_TOOL_ARG_CHARS]
                     suffix = f" {args_text}" if args_text else ""
-                    text_parts.append(f"[Tool: {name}]{suffix}")
+                    text_parts.append(call_line(name, suffix))
                     call_id = entry.get("call_id") or entry.get("id")
                     if isinstance(call_id, str) and call_id:
                         call_ids.append(call_id)

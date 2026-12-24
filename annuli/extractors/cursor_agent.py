@@ -16,6 +16,7 @@ from ..core.models import Role, Tool, UnifiedMessage, UnifiedSession
 from ..utils.datetime import make_naive, to_local_naive
 from ..utils.injected import classify_injected_display, split_injected
 from ..utils.paths import make_thread_id
+from ..utils.tool_text import call_line
 
 if TYPE_CHECKING:
     from .cursor import CursorExtractor
@@ -422,7 +423,7 @@ def _format_message_content(content: Any) -> Tuple[str, List[Dict[str, Any]]]:
                 tool_name = "tool"
             tool_input = block.get("input")
             suffix = _render_tool_input(tool_input)
-            text_parts.append(f"[Tool: {tool_name}]{suffix}")
+            text_parts.append(call_line(tool_name, suffix))
             # No tool results in this format; "completed" is conventional.
             tool_events.append(
                 {

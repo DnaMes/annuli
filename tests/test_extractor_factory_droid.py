@@ -321,4 +321,4 @@ def test_factory_registered():
 
 
 def test_factory_parser_version():
-    assert PARSER_VERSION == 1
+    assert PARSER_VERSION == 2

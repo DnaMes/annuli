@@ -16,6 +16,7 @@ from ..core.models import Role, Tool, UnifiedMessage, UnifiedSession
 from ..utils.datetime import make_naive, parse_timestamp
 from ..utils.paths import make_thread_id
 from ..utils.sqlite_copy import copy_sqlite_with_sidecars
+from ..utils.tool_text import call_line
 from .cursor_agent import is_secret_field_name
 
 if TYPE_CHECKING:
@@ -400,7 +401,7 @@ def _parse_assistant(
                 state = block.get("state") if isinstance(block.get("state"), dict) else {}
                 tool_input = state.get("input") if isinstance(state, dict) else None
                 suffix = _render_tool_input(tool_input)
-                text_parts.append(f"[Tool: {name}]{suffix}")
+                text_parts.append(call_line(name, suffix))
                 status_raw = state.get("status") if isinstance(state, dict) else "unknown"
                 status_str = status_raw if isinstance(status_raw, str) else str(status_raw)
                 event_status, is_error = _tool_event_status(status_str)

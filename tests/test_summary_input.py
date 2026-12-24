@@ -185,7 +185,7 @@ def test_compress_collapses_12_tool_only_messages():
     msgs: list[SummaryMessage] = []
     for i in range(1, 13):
         if i % 2 == 1:
-            msgs.append(_sm(i, "assistant", "[Tool: Bash]\nls"))
+            msgs.append(_sm(i, "assistant", "[Tool: Bash]\n```bash\nls\n```"))
         else:
             msgs.append(_sm(i, "tool", "listing..."))
     t = compress(msgs)

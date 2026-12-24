@@ -24,6 +24,7 @@ from ..utils.datetime import make_naive, parse_timestamp
 from ..utils.home_discovery import discover_home_marker_paths
 from ..utils.paths import make_thread_id
 from ..utils.sqlite_copy import copy_sqlite_with_sidecars
+from ..utils.tool_text import call_line
 from .base import BaseExtractor
 
 logger = logging.getLogger(__name__)
@@ -163,7 +164,7 @@ def _load_conversation_summaries(
 class AntigravityExtractor(BaseExtractor):
     """Extract chat history from Antigravity AI."""
 
-    PARSER_VERSION = 3
+    PARSER_VERSION = 4
 
     def __init__(self) -> None:
         self.base_paths = self._discover_base_paths()
@@ -526,7 +527,7 @@ class AntigravityExtractor(BaseExtractor):
                                         rendered.append(f"{key}={v_str}")
                                     if rendered:
                                         args_suffix = " " + " ".join(rendered)
-                                content_parts.append(f"[Tool: {tool_name}]{args_suffix}")
+                                content_parts.append(call_line(tool_name, args_suffix))
                                 is_error = _status_is_error(record.get("status"))
                                 tool_events.append(
                                     {

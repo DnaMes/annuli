@@ -12,12 +12,13 @@ from typing import Any, Dict, Iterator, List, Optional, Tuple
 from ..core.models import Role, TitleSource, Tool, UnifiedMessage, UnifiedSession
 from ..utils.datetime import make_naive, parse_timestamp
 from ..utils.paths import make_thread_id
+from ..utils.tool_text import call_line
 from .base import BaseExtractor
 from .cursor_agent import _open_plain_file, is_secret_field_name
 
 logger = logging.getLogger(__name__)
 
-PARSER_VERSION = 2
+PARSER_VERSION = 3
 _MAX_FILE_BYTES = 64 * 1024 * 1024  # json.load materialises the file: ~10x in memory
 _MAX_CONTENT_CHARS = 100_000
 _MAX_TITLE_CHARS = 200
@@ -456,58 +457,60 @@ class ClineFamilyExtractor(BaseExtractor):
                 continue
             ts = ui_ts[index] if index < len(ui_ts) else fallback
             role_str = item.get("role")
-            msg = self._message_from_payload(
-                role_str=role_str,
-                blocks=item.get("content"),
-                timestamp=ts,
-                tool_results=tool_results,
+            messages.extend(
+                self._messages_from_payload(
+                    role_str=role_str,
+                    blocks=item.get("content"),
+                    timestamp=ts,
+                    tool_results=tool_results,
+                )
             )
-            if msg is not None:
-                messages.append(msg)
         return messages
 
-    def _message_from_payload(
+    def _messages_from_payload(
         self,
         role_str: Any,
         blocks: Any,
         timestamp: datetime,
         tool_results: Dict[str, bool],
-    ) -> Optional[UnifiedMessage]:
+    ) -> List[UnifiedMessage]:
         if role_str == "user":
             content_str = _cap_text(
                 _clean_user_text(self._format_user_blocks(blocks)), _MAX_CONTENT_CHARS
             )
-            if not content_str:
-                # Cline appends <environment_details> text to tool results; keep the results.
-                results = [
-                    b
-                    for b in self._content_blocks(blocks)
-                    if isinstance(b, dict) and b.get("type") == "tool_result"
-                ]
-                if results:
-                    content = _cap_text(self._format_tool_result_blocks(results))
-                    return UnifiedMessage(role=Role.TOOL, content=content, timestamp=timestamp)
-                return None  # wrapper-only turn (task/environment tags): not a prompt
-            return UnifiedMessage(role=Role.USER, content=content_str, timestamp=timestamp)
+            # One turn may hold tool results and typed text; keep both, results first.
+            turn: List[UnifiedMessage] = []
+            results = [
+                b
+                for b in self._content_blocks(blocks)
+                if isinstance(b, dict) and b.get("type") == "tool_result"
+            ]
+            if results:
+                content = _cap_text(self._format_tool_result_blocks(results))
+                turn.append(UnifiedMessage(role=Role.TOOL, content=content, timestamp=timestamp))
+            if content_str:  # empty: a wrapper-only turn (task/environment tags), not a prompt
+                turn.append(
+                    UnifiedMessage(role=Role.USER, content=content_str, timestamp=timestamp)
+                )
+            return turn
         if role_str == "assistant":
             content_text, reasoning, tool_events = self._format_assistant_blocks(
                 blocks, tool_results
             )
-            return UnifiedMessage(
-                role=Role.ASSISTANT,
-                content=_cap_text(content_text, _MAX_CONTENT_CHARS),
-                timestamp=timestamp,
-                reasoning=_cap_text(reasoning) if reasoning else None,
-                tool_events=tool_events,
-            )
+            return [
+                UnifiedMessage(
+                    role=Role.ASSISTANT,
+                    content=_cap_text(content_text, _MAX_CONTENT_CHARS),
+                    timestamp=timestamp,
+                    reasoning=_cap_text(reasoning) if reasoning else None,
+                    tool_events=tool_events,
+                )
+            ]
         if role_str in ("tool", "toolResult"):
-            return UnifiedMessage(
-                role=Role.TOOL,
-                content=_cap_text(self._format_tool_result_blocks(blocks)),
-                timestamp=timestamp,
-            )
+            content = _cap_text(self._format_tool_result_blocks(blocks))
+            return [UnifiedMessage(role=Role.TOOL, content=content, timestamp=timestamp)]
         self._count_record("unknown_records")
-        return None
+        return []
 
     @staticmethod
     def _content_blocks(content: Any) -> List[Any]:
@@ -582,7 +585,7 @@ class ClineFamilyExtractor(BaseExtractor):
                 elif tool_input is not None:
                     rendered_args.append(_format_input_value(tool_input))
                 suffix = (" " + " ".join(rendered_args)) if rendered_args else ""
-                text_parts.append(f"[Tool: {tool_name}]{suffix}")
+                text_parts.append(call_line(tool_name, suffix))
                 use_id = block.get("id")
                 is_error = bool(tool_results.get(use_id)) if isinstance(use_id, str) else False
                 # No result recorded (interrupted task): "completed" by convention.

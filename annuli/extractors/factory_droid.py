@@ -13,13 +13,14 @@ from typing import Any, Dict, Iterator, List, Optional, Set, Tuple
 from ..core.models import Role, TitleSource, Tool, UnifiedMessage, UnifiedSession
 from ..utils.datetime import make_naive, parse_timestamp
 from ..utils.paths import make_thread_id
+from ..utils.tool_text import call_line
 from .base import BaseExtractor
 from .cursor_agent import _open_plain_file, is_secret_field_name
 from .sqlite_common import cap_text, render_tool_arguments, tool_result_status
 
 logger = logging.getLogger(__name__)
 
-PARSER_VERSION = 1
+PARSER_VERSION = 2
 _MAX_FILE_BYTES = 256 * 1024 * 1024
 _MAX_LINE_CHARS = 8 * 1024 * 1024
 _MAX_SETTINGS_BYTES = 64 * 1024
@@ -392,7 +393,7 @@ class FactoryDroidExtractor(BaseExtractor):
                     if isinstance(args, dict)
                     else ""
                 )
-                text_parts.append(f"[Tool: {name}]{suffix}")
+                text_parts.append(call_line(name, suffix))
                 call_id = block.get("id")
                 status, is_error = "completed", False
                 if isinstance(call_id, str):

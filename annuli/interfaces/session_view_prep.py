@@ -28,31 +28,31 @@ from collections import Counter
 from typing import Any
 
 from annuli.utils.injected import human_prompt
+from annuli.utils.tool_text import fence_legacy, input_truncated, join_call_args, remove_calls
 
 _AT_A_GLANCE_PROMPT_MAX = 240
 
 _AT_A_GLANCE_PROMPT_MAX = 240
 
-# Matches the "[Tool: Name] ...args... [Tool Result] ...output..." blocks the
-# extractor inlines into content. Used to strip them from prose so we don't show
-# the noisy text form alongside the structured cards.
-_TOOL_BLOCK_RE = re.compile(
-    r"\[Tool:[^\]]*\].*?(?=\n\[Tool:|\n\n|\Z)"
-    r"|\[Tool Result\].*?(?=\n\[Tool:|\n\[Tool Result\]|\n\n|\Z)",
-    re.DOTALL,
+# A result's extent is not marked: it ends at the next block or blank line.
+_RESULT_BLOCK_RE = re.compile(
+    r"\[Tool Result\].*?(?=\n\[Tool:|\n\[Tool Result\]|\n\n|\Z)", re.DOTALL
 )
 
 
-def strip_tool_blocks(content: str) -> str:
+def strip_tool_blocks(content: str, tool_calls=None) -> str:
     """Remove inlined ``[Tool: …]`` / ``[Tool Result]`` blocks from prose.
 
     Leaves the human-readable text and any fenced code that is part of the
     assistant's actual message, so the structured tool cards are the single
-    source for tool activity.
+    source for tool activity. ``tool_calls`` let multi-line arguments go with their call.
     """
     if not content:
         return ""
-    cleaned = _TOOL_BLOCK_RE.sub("", content)
+    content = join_call_args(content, tool_calls)
+    if input_truncated(tool_calls):  # the rest of the input cannot be told from answer text
+        content = fence_legacy(content)
+    cleaned = remove_calls(_RESULT_BLOCK_RE.sub("", content))
     # Collapse the blank lines the removal leaves behind.
     cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
     return cleaned.strip()
@@ -116,7 +116,7 @@ def render_message_body(
 
     if has_structured_tool_calls(message):
         prose_html = ""
-        prose_source = strip_tool_blocks(content)
+        prose_source = strip_tool_blocks(content, message.tool_calls)
         if prose_source:
             prose_html = format_message_content_fn(prose_source)
         calls = fold_tool_bursts(message.tool_calls)

@@ -333,6 +333,27 @@ def test_hostile_timestamp_and_types_do_not_abort(home):
     assert any(m.role == Role.ASSISTANT for m in sessions[0].messages)
 
 
+def test_typed_text_and_tool_result_in_one_turn_are_both_kept(home):
+    history = [
+        {"role": "user", "content": "read it"},
+        {"role": "assistant", "content": [{"type": "tool_use", "id": "t1", "name": "read_file"}]},
+        {
+            "role": "user",
+            "content": [
+                {"type": "tool_result", "tool_use_id": "t1", "content": "FILE BODY"},
+                {"type": "text", "text": "No, the other file."},
+                {"type": "text", "text": "<environment_details>x</environment_details>"},
+            ],
+        },
+    ]
+    _write_history(_editor_tasks(home, "Code", CLINE_EXT), history)
+    _, sessions = _extract()
+    assert [(m.role, m.content) for m in sessions[0].messages[2:]] == [
+        (Role.TOOL, "FILE BODY"),
+        (Role.USER, "No, the other file."),
+    ]
+
+
 def test_oversize_file_skipped(home, monkeypatch):
     import annuli.extractors.cline as cline_mod
 
@@ -388,8 +409,8 @@ def test_extractors_registered():
 
 
 def test_parser_version():
-    assert PARSER_VERSION == 2
-    assert ClineExtractor.PARSER_VERSION == 2
+    assert PARSER_VERSION == 3
+    assert ClineExtractor.PARSER_VERSION == 3
 
 
 def test_secret_named_tool_inputs_are_not_rendered(tmp_path, monkeypatch):

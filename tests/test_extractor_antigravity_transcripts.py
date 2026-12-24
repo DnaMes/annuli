@@ -81,7 +81,7 @@ def home(monkeypatch, tmp_path):
 
 
 def test_parser_version_bumped():
-    assert AntigravityExtractor.PARSER_VERSION == 3
+    assert AntigravityExtractor.PARSER_VERSION == 4
 
 
 def test_transcript_roles_reasoning_and_tool_event(home):

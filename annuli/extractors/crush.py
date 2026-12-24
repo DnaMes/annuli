@@ -15,6 +15,7 @@ from typing import Any, Dict, Iterator, List, Optional, Set, Tuple
 from ..core.models import Role, TitleSource, Tool, UnifiedMessage, UnifiedSession
 from ..utils.paths import make_thread_id
 from ..utils.sqlite_copy import copy_sqlite_with_sidecars
+from ..utils.tool_text import call_line
 from .base import BaseExtractor
 from .cursor_agent import is_secret_field_name
 from .sqlite_common import (
@@ -70,7 +71,7 @@ class CrushExtractor(BaseExtractor):
     """Reads ``crush.db`` files listed in ``~/.local/share/crush/projects.json``."""
 
     tool = Tool.CRUSH
-    PARSER_VERSION = 1
+    PARSER_VERSION = 2
 
     def __init__(self, crush_share: Optional[Path] = None) -> None:
         self.crush_share = crush_share
@@ -526,7 +527,7 @@ def _parse_crush_parts(
             name = data.get("name") if isinstance(data.get("name"), str) else "tool"
             tool_input = data.get("input")
             args_suffix = _crush_tool_input(tool_input)
-            text_parts.append(f"[Tool: {name}]{args_suffix}")
+            text_parts.append(call_line(name, args_suffix))
             event_idx = len(tool_events)
             tool_events.append(
                 {

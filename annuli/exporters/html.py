@@ -16,7 +16,8 @@ from ..core.models import Role, UnifiedSession
 from ..formatting.turns import tool_result_text
 from ..utils.html_sanitize import sanitize_html
 from ..utils.markdown_render import render_markdown
-from ..utils.text_processing import strip_ansi
+from ..utils.text_processing import strip_ansi, unwrap_text_parts
+from ..utils.tool_text import fence_legacy, join_call_args
 from .tool_calls import canonical_tool_calls, tool_call_html
 
 _INLINE_CSS = """\
@@ -122,7 +123,7 @@ def _render_content(content: str) -> str:
 
 def _render_tool_result(output: str) -> str:
     """Folded, escaped, preformatted tool output; never parsed as Markdown."""
-    body = strip_ansi(output).strip("\n")
+    body = strip_ansi(unwrap_text_parts(output)).strip("\n")
     first = next((line.strip() for line in body.splitlines() if line.strip()), "Output")
     return (
         f"<details><summary>Tool result: {html.escape(first[:90])}</summary>"
@@ -176,7 +177,11 @@ def render_session_html(session: UnifiedSession) -> str:
 
         body_parts: list[str] = []
         output = tool_result_text(msg)
-        rendered = _render_tool_result(output) if output else _render_content(msg.content or "")
+        content = msg.content or ""
+        if role == Role.ASSISTANT:  # call input must not render as Markdown
+            calls = msg.tool_calls
+            content = join_call_args(content, calls) if calls else fence_legacy(content)
+        rendered = _render_tool_result(output) if output else _render_content(content)
         if rendered:
             body_parts.append(rendered)
 

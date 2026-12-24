@@ -424,7 +424,7 @@ def test_normalize_crush_aliases():
 def test_crush_registered():
     tools = {e.tool for e in get_all_extractors()}
     assert Tool.CRUSH in tools
-    assert CrushExtractor.PARSER_VERSION == 1
+    assert CrushExtractor.PARSER_VERSION == 2
 
 
 def test_crush_forbidden_neighbor_files(home, monkeypatch):

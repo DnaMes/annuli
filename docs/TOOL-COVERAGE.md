@@ -10,7 +10,8 @@ looks wrong.
 
 All checks ran on Linux. The macOS and Windows storage locations of the real tools are not verified. The
 Markdown fixes for lists, headings and emphasis came out of the fixture check and apply to every tool; the
-pages from real sessions were looked at before those fixes, not again after them.
+pages of real claude-code, codex, cursor and antigravity sessions were looked at again after the Markdown
+fixes on 2026-12-24; opencode and pi were not.
 
 | Tool | Evidence | Date checked | Verdict | Known flaws |
 | --- | --- | --- | --- | --- |
@@ -27,17 +28,13 @@ pages from real sessions were looked at before those fixes, not again after them
 | `pi` | real sessions | 2026-12-24 | readable | Needed the fixes under "Unreleased" in the changelog. |
 | `command-code` | real sessions | 2026-12-24 | readable | Checked with one short session only. |
 | `hermes` | real sessions open; rendering checked with an invented fixture | 2026-12-24 | readable | A tool output that contains "error" or "failed" is marked as failed. |
-| `cline` | invented fixture | 2026-12-24 | readable with flaws | Tasks have no project; tool calls carry no success mark; if you typed text in the same turn as a tool result, the result is not imported. |
-| `roo-code` | invented fixture | 2026-12-24 | readable | Tool calls carry no success mark; if you typed text in the same turn as a tool result, the result is not imported. |
-| `kilo-code` | invented fixture | 2026-12-24 | readable | Tool calls carry no success mark; if you typed text in the same turn as a tool result, the result is not imported. |
+| `cline` | invented fixture | 2026-12-24 | readable with flaws | Tasks have no project; tool calls carry no success mark. |
+| `roo-code` | invented fixture | 2026-12-24 | readable | Tool calls carry no success mark. |
+| `kilo-code` | invented fixture | 2026-12-24 | readable | Tool calls carry no success mark. |
 | `goose` | invented fixture | 2026-12-24 | readable | Tool calls carry no success mark. |
 | `crush` | invented fixture | 2026-12-24 | readable | Tool calls carry no success mark. |
 | `qwen` | invented fixture | 2026-12-24 | readable | Tool calls carry no success mark. |
 | `zed` | invented fixture | 2026-12-24 | readable | Tool calls carry no success mark; all messages carry the same time. |
 | `factory-droid` | invented fixture | 2026-12-24 | readable | Tool calls carry no success mark. |
-
-One more flaw is not tied to a single tool. For sources that write tool calls into the message text
-(Cline, Roo Code, Kilo Code, Goose, Crush, Qwen, Zed, Factory Droid, Hermes and others), answer text that
-follows a tool call inside the same stored message ends up inside the folded call card instead of on the page.
 
 `warp` and `kimi` are not listed: they have no extractor and only keep old stored rows loadable.

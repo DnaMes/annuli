@@ -255,7 +255,7 @@ class LoadStats:
 class OpenCodeExtractor(BaseExtractor):
     """Extract chat history from OpenCode."""
 
-    PARSER_VERSION = 2
+    PARSER_VERSION = 3
 
     # Sanity cap per tool output — only guards against pathological multi-MB dumps;
     # raised from 50k so normal tool results are kept in full, matching the claude
