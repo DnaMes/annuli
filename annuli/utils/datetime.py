@@ -1,5 +1,6 @@
 import re
 from datetime import datetime, time, timedelta, tzinfo
+from typing import Any, Iterable
 
 # The archive stores naive timestamps in the host's local wall clock, so every
 # filter boundary is expressed in that same frame. A date-only end value means
@@ -146,3 +147,13 @@ def parse_timestamp(ts) -> datetime:
         return datetime.fromisoformat(ts_str)
     except Exception:
         return datetime.fromtimestamp(0)
+
+
+def message_times_known(messages: Iterable[Any]) -> bool:
+    """False when a chat's prompts all carry one time: the tool stored only the session start."""
+    prompts = 0
+    times = set()
+    for message in messages:
+        prompts += message.role.value == "user"
+        times.add(message.timestamp)
+    return prompts < 2 or len(times) > 1

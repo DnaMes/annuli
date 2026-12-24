@@ -6,6 +6,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from annuli.core.models import Role, Tool, UnifiedMessage, UnifiedSession
+from annuli.formatting.turns import build_session_turns
+from annuli.interfaces.session_view_prep import _duration_label
 from annuli.interfaces.web_data import build_session_from_export_markdown
 from annuli.interfaces.web_formatting import format_message_content, format_tool_calls
 from annuli.interfaces.web_services import annotate_turns, enrich_session_for_detail
@@ -98,6 +100,31 @@ def test_day_label_only_where_the_date_changes():
     assert pairs[0]["day_label"] == "Saturday, 2026-11-07"
     assert pairs[1]["day_label"] == ""
     assert pairs[2]["day_label"] == "Sunday, 2026-11-08"
+
+
+def test_no_times_are_claimed_when_the_tool_stored_only_the_session_start():
+    def chat(second_minute: int) -> list:
+        return [_msg(Role.USER, "a", 0), _msg(Role.ASSISTANT, "b", 0)] + [
+            _msg(Role.USER, "c", second_minute)
+        ]
+
+    for minute, known in ((0, False), (3, True)):
+        messages = chat(minute)
+        pairs = [
+            {"user": messages[0], "responses": messages[1:2]},
+            {"user": messages[2], "responses": []},
+        ]
+        annotate_turns(pairs)
+        assert [pair["times_known"] for pair in pairs] == [known, known]
+        session = UnifiedSession(
+            tool=Tool.AIDER,
+            session_id="s",
+            created_at=messages[0].timestamp,
+            last_updated=messages[0].timestamp + timedelta(hours=2),
+            messages=messages,
+        )
+        assert bool(_duration_label(session)) is known
+        assert all(bool(turn.timestamp) is known for turn in build_session_turns(session))
 
 
 def test_export_parser_rolls_the_date_when_the_clock_runs_backwards(tmp_path: Path):

@@ -14,6 +14,7 @@ from annuli.formatting.turns import (
 from annuli.formatting.turns import (
     tool_only_calls as _tool_only_calls,
 )
+from annuli.utils.datetime import message_times_known
 from annuli.utils.formatting import format_message as format_message_with_rules
 from annuli.utils.injected import classify_injected_display as _classify_injected_display
 from annuli.utils.injected import first_words_title, split_injected
@@ -461,10 +462,14 @@ def annotate_turns(pairs: List[Dict[str, Any]]) -> None:
     """Add per-turn display fields: ``day_label`` when the date changes, model and token sums.
 
     Computed over the whole session so a lazily loaded page only shows a day separator
-    where the date really changes.
+    where the date really changes. ``times_known`` is False when the tool stored no time
+    per message, so the page shows none.
     """
     previous_day = None
+    records = [r for pair in pairs for r in (pair["user"], *pair["responses"]) if r]
+    times_known = message_times_known(records)
     for pair in pairs:
+        pair["times_known"] = times_known
         first = pair["user"] or (pair["responses"][0] if pair["responses"] else None)
         stamp = getattr(first, "timestamp", None)
         day = stamp.date() if stamp else None

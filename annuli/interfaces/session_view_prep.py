@@ -27,6 +27,7 @@ import re
 from collections import Counter
 from typing import Any
 
+from annuli.utils.datetime import message_times_known
 from annuli.utils.injected import human_prompt
 from annuli.utils.tool_text import fence_legacy, input_truncated, join_call_args, remove_calls
 
@@ -142,6 +143,8 @@ def _duration_label(session) -> str | None:
     created = getattr(session, "created_at", None)
     updated = getattr(session, "last_updated", None)
     if not created or not updated:
+        return None
+    if not message_times_known(getattr(session, "messages", None) or []):
         return None
     seconds = int((updated - created).total_seconds())
     if seconds < 0:

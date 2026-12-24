@@ -38,13 +38,22 @@ def environment(tmp_path, monkeypatch):
 
 
 def _stream(
-    project, records=None, *, name="Synthetic session", version=1, owner="owner", file_id=None
+    project,
+    records=None,
+    *,
+    name="Synthetic session",
+    version=1,
+    owner="owner",
+    file_id=None,
+    updated=None,
 ):
     path = (
         project / ".vs" / "Solution" / "copilot-chat" / owner / "sessions" / str(file_id or uuid4())
     )
     path.parent.mkdir(parents=True, exist_ok=True)
     header = {"Name": name, "TimeCreated": msgpack.Timestamp.from_datetime(CREATED)}
+    if updated:
+        header["TimeUpdated"] = msgpack.Timestamp.from_datetime(updated)
     if records is None:
         records = [[0, {"Content": [[3, {"Content": "Question"}]]}]]
     path.write_bytes(
@@ -254,3 +263,10 @@ def test_full_cli_export(environment, tmp_path, monkeypatch):
     assert (source.read_bytes(), source.stat().st_mtime_ns) == before
     (exported,) = output.rglob("*.md")
     assert "Question" in exported.read_text()
+
+
+def test_last_change_comes_from_the_header_not_from_the_file(environment):
+    changed = datetime(2025, 1, 2, 4, tzinfo=timezone.utc)
+    _stream(environment / "source" / "repos" / "Example", updated=changed)
+    (session,) = VisualStudioCopilotExtractor().extract_sessions()
+    assert (session.created_at, session.last_updated) == (CREATED, changed)

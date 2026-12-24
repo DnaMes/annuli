@@ -11,6 +11,7 @@ from typing import Any, Dict, List, Optional
 from annuli.core.models import normalize_tool_call
 from annuli.exporters.tool_calls import CanonicalToolCall, canonical_tool_calls
 from annuli.interfaces.session_view_prep import fold_tool_bursts, strip_tool_blocks
+from annuli.utils.datetime import message_times_known
 from annuli.utils.injected import classify_injected_display
 from annuli.utils.text_processing import (
     _canonical_tool_status,
@@ -321,6 +322,10 @@ def _segments_from_responses(responses: List[Any]) -> List[MarkdownSegment]:
                 )
             continue
 
+        if role_val == "info" and content.strip():  # a notice of the tool, not its answer
+            segments.append(MarkdownSegment(kind="event", event_label="Info", event_body=content))
+            continue
+
         if content.strip():
             if role_val == "assistant":
                 content = fence_legacy(content)
@@ -344,6 +349,7 @@ def build_session_turns(
     previous_day = None
 
     current_turn: Optional[SessionTurn] = None
+    times_known = message_times_known(session.messages)
 
     def _close_turn() -> None:
         nonlocal current_turn, current_responses
@@ -382,7 +388,7 @@ def build_session_turns(
                 previous_day = day
             current_turn = SessionTurn(
                 number=prompt_number,
-                timestamp=stamp,
+                timestamp=stamp if times_known else None,
                 prompt_text=_prompt_text(tool, message, provider_rules),
                 day_label=day_label,
             )

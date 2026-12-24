@@ -16,7 +16,7 @@
                     <span class="prompt-icon" title="You">You</span>
                     <span>Prompt</span>
                 </div>
-                <time class="message-time" datetime="{{ pair.user.timestamp.isoformat() }}">{{ pair.user.timestamp.strftime('%Y-%m-%d %H:%M') }}</time>
+                {% if pair.times_known %}<time class="message-time" datetime="{{ pair.user.timestamp.isoformat() }}">{{ pair.user.timestamp.strftime('%Y-%m-%d %H:%M') }}</time>{% endif %}
             </div>
             <div class="message-card user-card p-4">
                 <div class="prose max-w-none antialiased" data-find-index="{{ pair_anchor }}" data-find-message="0">
@@ -52,9 +52,11 @@
                     {% if pair.tokens_out %}<span class="token-chip" title="output tokens">↓{{ pair.tokens_out }}</span>{% endif %}
                     {% if (pair.step_count or 0) > 1 %}<span class="turn-steps">{{ pair.step_count }} steps</span>{% endif %}
                 </div>
+                {% if pair.times_known %}
                 <time class="message-time" datetime="{{ first_resp.timestamp.isoformat() }}" title="{{ first_resp.timestamp.strftime('%Y-%m-%d %H:%M') }} – {{ last_resp.timestamp.strftime('%Y-%m-%d %H:%M') }}">
                     {{- first_resp.timestamp.strftime('%H:%M') }}{% if last_resp.timestamp.strftime('%H:%M') != first_resp.timestamp.strftime('%H:%M') %}–{{ last_resp.timestamp.strftime('%H:%M') }}{% endif -%}
                 </time>
+                {% endif %}
             </div>
             <div class="message-card assistant-card turn-card" data-role="assistant">
                 {% for resp in pair.responses %}
