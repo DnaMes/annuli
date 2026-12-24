@@ -421,17 +421,18 @@ def test_tool_call_reasoning_active_compaction(home):
     )
     _, sessions = _extract()
     session = sessions[0]
-    assistant = next(m for m in session.messages if m.role == Role.ASSISTANT and m.tool_events)
+    assistant = next(m for m in session.messages if m.role == Role.ASSISTANT and m.tool_calls)
     assert "[Tool: read_file]" in assistant.content
     assert assistant.reasoning == "secret reasoning"
-    assert assistant.tool_events[0]["name"] == "read_file"
-    assert assistant.tool_events[0]["status"] == "completed"
+    assert assistant.tool_calls[0]["name"] == "read_file"
+    assert assistant.tool_calls[0]["output"] == "file contents"
+    assert assistant.tool_calls[0]["status"] is None  # plain text reports no outcome
     inactive = [m for m in session.messages if m.active is False]
     assert inactive and inactive[0].content == "old steer"
     compact = [m for m in session.messages if m.kind == "compaction_summary"]
     assert compact and compact[0].content == "compressed chunk"
-    steer = [m for m in session.messages if m.kind == "injected_context"]
-    assert steer and steer[0].content == "steer note"
+    steer = [m for m in session.messages if m.content == "steer note"]
+    assert steer and (steer[0].role, steer[0].kind) == (Role.USER, "text")
     assert session.messages[-1].role != Role.USER or session.messages[-1].kind != "text"
     assert session.total_tokens == 30
 
@@ -1217,7 +1218,7 @@ def test_hermes_extractor_registered():
 
 
 def test_parser_version():
-    assert HermesExtractor.PARSER_VERSION == 2
+    assert HermesExtractor.PARSER_VERSION == 3
 
 
 def _mini_db(path, session_id, profile_title):
@@ -1374,3 +1375,60 @@ def test_whole_database_message_budget_stops_loading(home, monkeypatch):
 
     assert 1 <= len(sessions) <= 2  # 4 messages each: the budget of 5 allows two at most
     assert extractor.record_counts.get("skipped_oversize", 0) >= 1
+
+
+@pytest.mark.parametrize(
+    ("output", "status", "details"),
+    [
+        ('{"output": "0 failed, no error", "exit_code": 0}', "completed", {"exit_code": 0}),
+        ('{"output": "", "exit_code": 2, "error": null}', "failed", {"exit_code": 2}),
+        ('{"success": true, "matches": ["error.py"]}', "completed", {}),
+        ('{"success": false}\n\n[Tool loop warning: stop]', "failed", {}),
+        ('{"error": "File not found"}', "failed", {}),
+        ('{"content": "raise Error()"}', None, {}),
+        ("the build failed with an error", None, {}),
+        ('["failed"]', None, {}),
+    ],
+)
+def test_tool_status_comes_from_the_result_fields_only(output, status, details):
+    assert HermesExtractor._tool_status(output) == (status, details)
+
+
+def test_compacted_rows_stay_messages_and_copies_are_dropped(home):
+    """hermes-agent archives rows (active=0, compacted=1) and inserts the kept ones again."""
+    db = _hermes_root(home) / "state.db"
+    _make_db(
+        db,
+        sessions=[(SESSION_A, "cli", "Chat", CWD, "main", "m", 1.0, 8.0, 8.0, None, None, 8, 2)],
+    )
+    conn = sqlite3.connect(db)
+    conn.execute("ALTER TABLE messages ADD COLUMN message_uid TEXT")
+    rows = [
+        # role, content, active, compacted, summary flag, display_kind, uid
+        ("user", "first", 0, 1, 0, None, "u1"),
+        ("assistant", "answer", 0, 1, 0, None, "a1"),
+        ("user", "taken back", 0, 0, 0, None, "u2"),
+        ("user", "what happened so far", 1, 0, 1, None, "s1"),
+        ("assistant", "answer", 1, 0, 0, None, "a1"),
+        ("user", "also check b", 1, 0, 0, "steer", "u3"),
+        ("user", "for the model", 1, 0, 0, "hidden", "u4"),
+    ]
+    for n, (role, content, active, compacted, summary, kind, uid) in enumerate(rows):
+        conn.execute(
+            "INSERT INTO messages (session_id, role, content, timestamp, active, compacted, "
+            "_compressed_summary, display_kind, reasoning, reasoning_content, message_uid) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            (SESSION_A, role, content, float(n), active, compacted, summary, kind, "r", "r", uid),
+        )
+    conn.commit()
+    conn.close()
+    _, [session] = _extract()
+    assert [(m.content, m.kind, m.active) for m in session.messages] == [
+        ("first", "text", True),
+        ("answer", "text", True),
+        ("taken back", "text", False),
+        ("what happened so far", "compaction_summary", True),
+        ("also check b", "text", True),
+        ("for the model", "injected_context", True),
+    ]
+    assert session.messages[1].reasoning == "r"  # both columns hold the same text
