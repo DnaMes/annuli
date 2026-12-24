@@ -534,6 +534,7 @@ def enrich_session_for_detail(
     provider_rules.update(provider_specific)
 
     toc = []
+    times_known = message_times_known(session.messages)
     visible_count = 0
     prompt_count = 0
     pairs = []
@@ -608,7 +609,7 @@ def enrich_session_for_detail(
                     {
                         "index": idx,
                         "text": text,
-                        "time": message.timestamp.strftime("%H:%M"),
+                        "time": message.timestamp.strftime("%H:%M") if times_known else "",
                         "role": "user",
                     }
                 )

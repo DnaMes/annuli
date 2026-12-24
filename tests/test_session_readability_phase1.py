@@ -125,6 +125,8 @@ def test_no_times_are_claimed_when_the_tool_stored_only_the_session_start():
         )
         assert bool(_duration_label(session)) is known
         assert all(bool(turn.timestamp) is known for turn in build_session_turns(session))
+        _, toc = _enrich(*messages)
+        assert [bool(item["time"]) for item in toc] == [known, known]
 
 
 def test_export_parser_rolls_the_date_when_the_clock_runs_backwards(tmp_path: Path):
