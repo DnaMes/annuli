@@ -27,6 +27,7 @@ from annuli.utils.tooling import normalize_tool_name
 
 from ...extractors.opencode import OpenCodeExtractor
 from ...services.cache import threadsafe_lru_cache
+from ...services.discovery import last_run_short_session_line
 from ...services.extraction import source_ruled_out
 from ...services.index import is_automated, session_by_id_map
 from ...services.summarize_cli import web_summarize_enabled
@@ -92,6 +93,7 @@ def dashboard():
         recent_sessions=recent,
         all_tools=list(TOOL_STYLES.keys()),
         title="Dashboard",
+        skip_line="" if recent else last_run_short_session_line(_web.OUTPUT_DIR),
         **library,
     )
 
@@ -277,6 +279,7 @@ def sessions():
         back_to=(request.full_path[:-1] if request.full_path.endswith("?") else request.full_path),
         summary_lines=summary_lines,
         title="Sessions",
+        skip_line="" if total else last_run_short_session_line(_web.OUTPUT_DIR, tool),
     )
 
 

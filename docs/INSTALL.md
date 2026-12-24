@@ -24,7 +24,7 @@ After building a wheel, run the smoke test locally the same way CI does:
 
 ```bash
 python scripts/smoke_install.py --wheel <wheel>
-# e.g. python scripts/smoke_install.py --wheel dist/annuli-2.4.0-py3-none-any.whl
+# e.g. python scripts/smoke_install.py --wheel dist/annuli-*.whl
 ```
 
 It installs into a clean venv with an isolated `HOME` (and temp XDG/APPDATA roots), then checks `annuli check/list/stats/search/export/reindex/sync`, `annuli memory ...`, the cloud opt-in refusals (`knowledge`, `analyze`), the skip counts for short sessions, archive preservation after the source is deleted, `annuli prune` confinement with a decoy file, `annuli-web` (pages, `/api/health`, a bad `Host` gets 400 and a foreign `Origin` gets 403), `annuli-mcp` (initialize, tools/list) and the license metadata.
@@ -100,7 +100,7 @@ Annuli defines optional extras in `pyproject.toml`. The former `watch` extra is 
 
 | Extra | Adds | Without it |
 | --- | --- | --- |
-| `gemini` | `google-generativeai>=0.3.0,<1.0.0` | The `gemini` API provider raises an `ImportError` pointing to `pip install google-generativeai`. |
+| `gemini` | `google-generativeai>=0.3.0,<1.0.0`, `google-auth>=2.0.0,<3.0.0` | The `gemini` API provider is reported as unavailable, with a message naming `pip install "annuli[gemini]"`. |
 | `ollama` | `ollama>=0.3` | The `ollama` provider raises an `ImportError`; install with `pip install ollama`. |
 | `semantic` | `fastembed>=0.3`, `sqlite-vec>=0.1.9` | Keyword-only search. When installed, enables semantic vector search and KNN similarity queries over session embeddings (`bge-small-en-v1.5`), fusing vector scores with FTS5 BM25 keyword matches via Reciprocal Rank Fusion (RRF). Without this extra, `sqlite_vec_available()` returns false and search falls back strictly to FTS5 keyword search. |
 | `zstd` | `zstandard>=0.22` | Decompression of zstd-compressed sources: Codex archived rollouts (`.jsonl.zst`) and Zed thread rows stored with zstd. Without it those sources are skipped and a warning naming this extra is logged once per run. Install with `pip install zstandard` or `pipx inject annuli zstandard`. |
@@ -129,7 +129,6 @@ The core runtime dependencies specified in `pyproject.toml` are:
 - `flask` (`>=3.0.0,<4.0.0`): Web application server and API endpoints.
 - `markdown` (`>=3.5.0,<4.0.0`): Markdown rendering for exported transcripts and UI views.
 - `nh3` (`>=0.2.0`): HTML sanitization for safe rendering of user prompts and assistant outputs.
-- `google-auth` (`>=2.0.0,<3.0.0`): Authentication library for Google Cloud and Gemini credentials.
 
 ## Verification
 

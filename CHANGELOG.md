@@ -5,8 +5,22 @@ The version is the single source of truth in `annuli/__init__.py`.
 
 ## [Unreleased]
 
+### Changed
+
+- `google-auth` is no longer a core dependency; it comes with the `gemini` extra
+  (`pip install "annuli[gemini]"`), and the Gemini provider names that command when it is missing.
+- The session page words the missing summary model as an optional hint.
+
 ### Fixed
 
+- Sessions skipped for having fewer than 3 prompts are now also explained by an empty
+  `annuli list` and by the web UI's empty dashboard and session list.
+- `annuli check` says what to do next when it finds no tool.
+- Find in session: the bar stays hidden until opened, a hit late in a long message or inside a
+  folded card stays in view, and a tool result folded into its call card no longer adds a
+  match that is not on the page.
+- Messages added by "Load more" on a long session stack below the earlier ones instead of
+  appearing as side-by-side columns.
 - Codex, Cursor and Antigravity sessions show what you asked in the title, "At a glance", the
   outline and the prompt. System and developer instructions and the blocks these tools wrap
   around a prompt are folded ("System prompt", "Attached context", "Task notification") instead

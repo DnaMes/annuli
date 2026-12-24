@@ -236,5 +236,14 @@ def test_gemini_lazy_import_error_message(monkeypatch: pytest.MonkeyPatch) -> No
         LLMConfig(provider="gemini", model="gemini-2.0-flash", cache_enabled=False),
         allow_cloud=True,
     )
-    with pytest.raises(ImportError, match=r"pip install google-generativeai"):
+    with pytest.raises(ImportError, match=r'pip install "annuli\[gemini\]"'):
         provider._get_client()
+
+
+def test_gemini_unavailable_warns_with_the_extra_to_install(monkeypatch, caplog):
+    monkeypatch.setitem(sys.modules, "google.generativeai", None)
+    from annuli.llm.gemini import GeminiProvider
+
+    provider = GeminiProvider(LLMConfig(provider="gemini", cache_enabled=False), allow_cloud=True)
+    assert provider.is_available() is False
+    assert 'pip install "annuli[gemini]"' in caplog.text

@@ -106,7 +106,7 @@ class GeminiProvider(LLMProvider):
 
         except ImportError as e:
             raise ImportError(
-                f"Required package not installed: {e}. Install with: pip install google-generativeai"
+                f'Required package not installed: {e}. Install with: pip install "annuli[gemini]"'
             ) from e
 
     def generate(
@@ -168,6 +168,10 @@ class GeminiProvider(LLMProvider):
         try:
             self._get_client()
             return True
+        except ImportError as exc:
+            # Callers only say "not available"; this names the package to install.
+            logger.warning("%s", exc)
+            return False
         except Exception as exc:
             # Any backend failure means "not available"; keep the broad net
             # but leave a diagnostic trail (#115).

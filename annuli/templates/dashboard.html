@@ -44,7 +44,7 @@
                 {% endfor %}
             </div>
             {% else %}
-            <div class="compact-row text-sm text-slate-500">No recent interactive sessions yet.</div>
+            <div class="compact-row text-sm text-slate-500">No recent interactive sessions yet.{% if skip_line %} {{ skip_line }}.{% endif %}</div>
             {% endif %}
         </section>
 

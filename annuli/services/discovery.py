@@ -28,8 +28,28 @@ def discovery_snapshot(extractor: BaseExtractor) -> dict[str, Any]:
         **getattr(extractor, "discovery", {}),
         "sessions": getattr(extractor, "sessions_yielded", 0),
         "skip_counts": dict(getattr(extractor, "skip_counts", {}) or {}),
+        "min_user_prompts": extractor._effective_thresholds()[2],
         "recorded_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
+
+
+def short_session_line(count: int, min_prompts: int) -> str:
+    """The sentence that explains sessions dropped by the prompt floor."""
+    return (
+        f"Skipped {count} session{'' if count == 1 else 's'} with fewer than "
+        f"{min_prompts} user prompts (set ANNULI_MIN_USER_PROMPTS=1 to include them)"
+    )
+
+
+def last_run_short_session_line(output_dir: Path, tool: str = "") -> str:
+    """:func:`short_session_line` for the last sync (all tools or one); ``""`` if none skipped."""
+    count, floor = 0, 0
+    for name, run in read_last_discovery(output_dir).items():
+        skipped = (run.get("skip_counts") or {}).get("too_few_user_prompts", 0)
+        if skipped and (not tool or name == tool):
+            count += skipped
+            floor = max(floor, run.get("min_user_prompts") or BaseExtractor.MIN_USER_PROMPTS)
+    return short_session_line(count, floor) if count else ""
 
 
 def record_discovery(output_dir: Path, extractors: Iterable[BaseExtractor]) -> None:

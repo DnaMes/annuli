@@ -238,6 +238,9 @@ negative queries.
 
 ## Setup
 
+The `gemini` API provider needs the `gemini` extra: `pip install "annuli[gemini]"`, or
+`pipx install --force "annuli[gemini]"` for a pipx install.
+
 ### Authentication Methods
 
 Choose ONE of the following authentication methods:

@@ -69,8 +69,9 @@ inside a living tree. Annuli was called **Lore** until version 2.4; the `lore` c
 
 ## Status
 
-Annuli 2.5.0 is the latest release ([CHANGELOG.md](CHANGELOG.md)); `pyproject.toml`
-declares `Development Status :: 4 - Beta`.
+Releases are listed on the [releases page](https://github.com/DnaMes/annuli/releases) and
+described in [CHANGELOG.md](CHANGELOG.md); `pyproject.toml` declares
+`Development Status :: 4 - Beta`.
 
 Stable, used daily by the maintainer: install, `annuli export`, `list`, `search`, `stats`,
 `check`, and the local web UI.

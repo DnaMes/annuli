@@ -51,7 +51,7 @@ from annuli.exporters.redaction import REDACTED_EXPORT_MARKER, redact_session
 from annuli.extractors.base import stamp_parser_version
 from annuli.extractors.factory import get_all_extractors
 from annuli.extractors.opencode import OpenCodeExtractor
-from annuli.services.discovery import read_last_discovery, record_discovery
+from annuli.services.discovery import read_last_discovery, record_discovery, short_session_line
 from annuli.services.extraction import preserve_unobserved_index_entries
 from annuli.services.index import automated_hidden_line, filter_automated
 from annuli.services.summarize_cli import PROVIDER_CHOICES, default_model
@@ -305,6 +305,8 @@ def cmd_list(args):
             print(f"  → Use --offset {offset + limit} --limit {limit} to see more", file=info)
     else:
         print(f"\nTotal: {total_sessions} sessions", file=info)
+    if not total_sessions:
+        _print_skip_summary(extractors)
     if hidden_line:
         print(f"{hidden_line} (use --include-automated to show them)", file=info)
 
@@ -412,10 +414,7 @@ def _print_skip_summary(extractors) -> None:
         if not n:
             continue
         if reason == "too_few_user_prompts":
-            line = (
-                f"Skipped {n} sessions with fewer than {min_prompts} user prompts "
-                "(set ANNULI_MIN_USER_PROMPTS=1 to include them)"
-            )
+            line = short_session_line(n, min_prompts)
         elif reason == "too_little_content":
             line = f"Skipped {n} sessions with too little content"
         else:
@@ -3053,6 +3052,11 @@ def cmd_check(args):
 
     print("-" * 40)
     print(f"Summary: {available_count}/{len(extractors)} tools available.")
+    if not available_count and not any(e.has_source_data() for e in extractors):
+        print(
+            f"No AI tool data directories found under {Path.home()}. Next: see Troubleshooting "
+            "in README.md (https://github.com/DnaMes/annuli#troubleshooting) and docs/INSTALL.md."
+        )
     _print_source_health(Path(getattr(args, "output_dir", None) or annuli_home()).expanduser())
     from annuli.utils.claude_retention import retention_check_lines
 

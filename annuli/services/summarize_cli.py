@@ -189,7 +189,7 @@ def web_summarize_disabled_reason() -> str:
     """Short user-facing hint when :func:`web_summarize_enabled` is false."""
     provider = os.environ.get("ANNULI_SUMMARY_PROVIDER", "").strip().lower()
     if not provider or provider not in LOCAL_PROVIDERS:
-        return "No local provider configured: set ANNULI_SUMMARY_PROVIDER=ollama"
+        return "To use Generate here, set ANNULI_SUMMARY_PROVIDER=ollama."
     if provider == "ollama" and provider_locality("ollama") != "local":
         return "Ollama endpoint must be loopback (check OLLAMA_HOST)"
     if provider == "openai-compatible" and provider_locality("openai-compatible") != "local":

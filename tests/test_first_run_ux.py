@@ -4,11 +4,16 @@ from __future__ import annotations
 
 import argparse
 import builtins
+import json
 import logging
+from pathlib import Path
 
 import pytest
 
 import annuli_cli
+from annuli.extractors.base import BaseExtractor
+from annuli.interfaces import web
+from annuli.services.extraction import build_search_index
 from annuli.storage import embeddings
 
 
@@ -136,3 +141,54 @@ def test_semantic_hint_only_for_import_errors(monkeypatch, caplog, exc):
     with caplog.at_level(logging.WARNING, logger=embeddings.logger.name):
         assert embeddings._get_model() is None
     assert "pip install" not in caplog.records[-1].getMessage()
+
+
+def _one_prompt_session(home: Path) -> None:
+    records = [
+        {
+            "type": kind,
+            "uuid": f"solo-{kind}",
+            "sessionId": "solo-session-0001",
+            "timestamp": "2026-01-01T10:00:00Z",
+            "message": {"role": kind, "content": "Why is the build slow?"},
+        }
+        for kind in ("user", "assistant")
+    ]
+    path = home / ".claude" / "projects" / "-repo-solo" / "solo-session-0001.jsonl"
+    path.parent.mkdir(parents=True)
+    path.write_text("\n".join(json.dumps(r) for r in records), encoding="utf-8")
+
+
+def test_empty_list_and_empty_web_views_name_the_short_sessions(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(BaseExtractor, "MIN_USER_PROMPTS", 3)
+    monkeypatch.delenv("ANNULI_MIN_USER_PROMPTS", raising=False)
+    home = tmp_path / "home"
+    _one_prompt_session(home)
+    monkeypatch.setenv("HOME", str(home))
+    line = (
+        "Skipped 1 session with fewer than 3 user prompts "
+        "(set ANNULI_MIN_USER_PROMPTS=1 to include them)"
+    )
+
+    annuli_cli.cmd_list(
+        argparse.Namespace(tool="claude-code", since=None, project=None, format="table")
+    )
+    assert line in capsys.readouterr().err
+
+    out_dir = tmp_path / "out"
+    build_search_index(out_dir, out_dir / "index.json", incremental=False)
+    monkeypatch.setattr(web, "OUTPUT_DIR", out_dir)
+    monkeypatch.setattr(web, "INDEX_PATH", out_dir / "index.json")
+    web.clear_index_cache()
+    client = web.app.test_client()
+    for url in ("/", "/sessions"):
+        assert line in client.get(url).get_data(as_text=True), url
+
+
+def test_check_without_any_tool_says_what_to_do_next(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(annuli_cli, "get_all_extractors", lambda: [])
+    annuli_cli.cmd_check(argparse.Namespace(deep=False, output_dir=str(tmp_path)))
+    out = capsys.readouterr().out
+    assert "Summary: 0/0 tools available." in out
+    assert "No AI tool data directories found" in out
+    assert "docs/INSTALL.md" in out
