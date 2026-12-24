@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import time
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -642,3 +643,21 @@ def test_order_ids_with_duplicates_still_puts_listed_first(home):
     _, sessions = _extract()
 
     assert [m.message_id for m in sessions[0].messages][:2] == ["u3", "u1"]
+
+
+def test_result_text_keeps_error_beside_output_and_skips_media():
+    def answer(**response):
+        return {"functionResponse": {"response": response}}
+
+    text = GeminiCLIExtractor._result_text
+    assert text([answer(output="partial", error="timed out")]) == "partial\ntimed out"
+    assert text([answer(output="ok"), {"inlineData": {"data": "aGk="}}]) == "ok"
+    assert text([answer(rows=[1])]) == '[{"functionResponse": {"response": {"rows": [1]}}}]'
+
+
+def test_a_record_of_thoughts_only_is_reasoning_not_an_answer():
+    thoughts = [{"subject": "Plan", "description": "Look first"}, {"subject": "Next"}]
+    message = GeminiCLIExtractor()._build_message(
+        {"type": "gemini", "content": "", "thoughts": thoughts}, datetime(2026, 1, 1)
+    )
+    assert (message.content, message.reasoning) == ("", "Plan: Look first\n\nNext")
