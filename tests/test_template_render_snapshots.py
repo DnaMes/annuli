@@ -37,8 +37,12 @@ _NONCE_RE = re.compile(r'nonce="[^"]*"')
 _BLOCK_RE = re.compile(r"(<(style|script)\b[^>]*>)(.*?)(</\2>)", re.DOTALL | re.IGNORECASE)
 
 
+# The footer shows the running version; a release bump must not break every snapshot.
+_VERSION_RE = re.compile(r"annuli v\d+\.\d+\.\d+[^<\s]*")
+
+
 def _normalize(html: str) -> str:
-    return _NONCE_RE.sub('nonce="NONCE"', html)
+    return _VERSION_RE.sub("annuli vVERSION", _NONCE_RE.sub('nonce="NONCE"', html))
 
 
 def _skeleton(html: str) -> str:
