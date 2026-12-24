@@ -424,6 +424,9 @@ def group_flat_tool_steps(pairs: List[Dict[str, Any]], format_tool_calls_fn) -> 
             if resp.display_role == "tool":  # a tool role row or a Claude "[Tool Result]" user row
                 original = getattr(resp, "original_content", None) or resp.content or ""
                 output = re.sub(r"^\s*\[Tool Result\]\s*", "", original)
+                if getattr(resp, "status", None) == "unmatched":  # no card shows this output
+                    _flush()
+                    continue
                 if calls:
                     if _attach_result(calls, output) or shown_outputs:
                         run.append(resp)

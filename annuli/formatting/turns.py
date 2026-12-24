@@ -214,6 +214,7 @@ def _segments_from_responses(responses: List[Any]) -> List[MarkdownSegment]:
     run: List[Any] = []
     calls: List[Dict[str, Any]] = []
     shown_outputs = False
+    card_outputs: set[str] = set()
 
     def _flush_calls() -> None:
         if not calls:
@@ -228,6 +229,11 @@ def _segments_from_responses(responses: List[Any]) -> List[MarkdownSegment]:
         if display == "tool":
             original = getattr(resp, "original_content", None) or resp.content or ""
             output = re.sub(r"^\s*\[Tool Result\]\s*", "", original)
+            if resp.role.value == "tool":
+                if getattr(resp, "status", None) == "unmatched":
+                    _flush_calls()  # no card has this output
+                elif output.strip() in card_outputs:
+                    continue  # the extractor put this output on its call as well
             if calls:
                 if attach_result_to_calls(calls, output):
                     continue
@@ -255,6 +261,11 @@ def _segments_from_responses(responses: List[Any]) -> List[MarkdownSegment]:
                 )
             continue
 
+        card_outputs.update(
+            call["output"].strip()
+            for call in getattr(resp, "tool_calls", None) or []
+            if isinstance(call, dict) and isinstance(call.get("output"), str)
+        )
         new_calls = tool_only_calls(resp)
         if new_calls:
             run.append(resp)
