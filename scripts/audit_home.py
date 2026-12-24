@@ -135,21 +135,57 @@ def gemini_cli(home: Path, project: Path) -> None:
 
 
 def vscode_copilot(home: Path, project: Path) -> None:
+    def tool(cid: str, tool_id: str, minute: int) -> dict:
+        return {
+            "kind": "toolInvocationSerialized",
+            "toolCallId": cid,
+            "toolId": tool_id,
+            "invocationMessage": {"value": "Working"},
+            "isConfirmed": {"type": 1},
+            "isComplete": True,
+            "startedAt": int(_epoch(minute) * 1000),
+            "completedAt": int(_epoch(minute) * 1000) + 800,
+        }
+
+    steps = [
+        ("copilot_readFile", "read_file", READ_ARGS, FILE_TEXT),
+        ("run_in_terminal", "run_in_terminal", TEST_ARGS, TEST_TEXT),
+    ]
     ws = home / ".config" / "Code" / "User" / "workspaceStorage" / "audit-ws"
     _text(ws / "workspace.json", json.dumps({"folder": project.as_uri()}))
-    records: list[dict] = [
-        {"kind": 0, "v": {"sessionId": "audit-vscode-0001", "creationDate": _epoch(0) * 1000}}
-    ]
+    state = {
+        "version": 3,
+        "sessionId": "audit-vscode-0001",
+        "creationDate": int(_epoch(0) * 1000),
+        "requests": [],
+    }
+    records: list[dict] = [{"kind": 0, "v": state}]
     for i, (prompt, answer) in enumerate(zip(PROMPTS, ANSWERS)):
         request = {
             "requestId": f"req-{i}",
-            "timestamp": _epoch(i * 5) * 1000,
-            "message": {"text": prompt},
+            "timestamp": int(_epoch(i * 5) * 1000),
+            "message": {"text": prompt, "parts": []},
+            "modelId": "copilot/example-model",
+            "response": [],
         }
-        records.append({"kind": 2, "v": [request]})
-        records.append(
-            {"kind": 2, "v": [{"kind": "thinking", "value": THINKING}, {"value": answer}]}
-        )
+        records.append({"kind": 2, "k": ["requests"], "v": [request]})
+        response: list[dict] = [{"value": answer}]
+        if i < len(steps):
+            tool_id, name, args, output = steps[i]
+            response = [
+                {"kind": "thinking", "value": THINKING, "id": f"th{i}"},
+                tool(f"c{i}", tool_id, i * 5 + 1),
+                {"value": answer},
+            ]
+            call = {"id": f"c{i}", "name": name, "arguments": json.dumps(args)}
+            metadata = {
+                "toolCallRounds": [{"id": f"round-{i}", "response": "", "toolCalls": [call]}],
+                "toolCallResults": {f"c{i}": {"content": [{"value": output}]}},
+            }
+            records.append({"kind": 1, "k": ["requests", i, "result"], "v": {"metadata": metadata}})
+        records.append({"kind": 2, "k": ["requests", i, "response"], "v": response})
+        done = {"value": 1, "completedAt": int(_epoch(i * 5 + 2) * 1000)}
+        records.append({"kind": 1, "k": ["requests", i, "modelState"], "v": done})
     _jsonl(ws / "chatSessions" / "audit-vscode-0001.jsonl", records)
 
 
@@ -192,26 +228,46 @@ def visual_studio_copilot(home: Path, project: Path) -> None:
 
 
 def copilot_cli(home: Path, project: Path) -> None:
-    records: list[dict] = [
-        {"type": "session.start", "timestamp": _iso(0), "data": {"sessionId": "audit-cp-0001"}},
-        {
-            "type": "session.info",
-            "timestamp": _iso(0),
-            "data": {"message": f"Folder {project} has been added to trusted folders."},
-        },
-    ]
-    requests = [
-        [{"toolCallId": "c1", "name": "view", "arguments": READ_ARGS}],
-        [{"toolCallId": "c2", "name": "bash", "arguments": TEST_ARGS}],
-        [],
-    ]
+    records: list[dict] = []
+
+    def add(kind: str, minute: int, **data: Any) -> None:
+        parent = f"e{len(records) - 1}" if records else None
+        event = {"type": kind, "id": f"e{len(records)}", "parentId": parent, "data": data}
+        records.append({**event, "timestamp": _iso(minute)})
+
+    tools = [("view", READ_ARGS, FILE_TEXT, True), ("bash", TEST_ARGS, TEST_TEXT, False)]
+    add(
+        "session.start",
+        0,
+        sessionId="audit-cp-0001",
+        copilotVersion="1.0.98",
+        startTime=_iso(0),
+        context={"cwd": str(project), "branch": "main"},
+    )
     for i, (prompt, answer) in enumerate(zip(PROMPTS, ANSWERS)):
-        records.append(
-            {"type": "user.message", "timestamp": _iso(i * 5), "data": {"content": prompt}}
-        )
-        data = {"messageId": f"a{i}", "content": answer, "toolRequests": requests[i]}
-        records.append({"type": "assistant.message", "timestamp": _iso(i * 5 + 2), "data": data})
-    _jsonl(home / ".copilot" / "session-state" / "audit-cp-0001.jsonl", records)
+        add("user.message", i * 5, content=prompt)
+        if i < len(tools):
+            name, args, output, success = tools[i]
+            add(
+                "assistant.message",
+                i * 5 + 1,
+                messageId=f"t{i}",
+                content="",
+                model="example-model",
+                reasoningText=THINKING,
+                toolRequests=[
+                    {"toolCallId": f"c{i}", "name": name, "arguments": args, "type": "function"}
+                ],
+            )
+            start = {"toolCallId": f"c{i}", "toolName": name, "arguments": args}
+            add("tool.execution_start", i * 5 + 1, **start)
+            result: dict[str, Any] = {"toolCallId": f"c{i}", "success": success}
+            result["result"] = {"content": output, "detailedContent": output}
+            if not success:
+                result["shellExecution"] = {"exitCode": 1}
+            add("tool.execution_complete", i * 5 + 2, **result)
+        add("assistant.message", i * 5 + 2, messageId=f"a{i}", content=answer, toolRequests=[])
+    _jsonl(home / ".copilot" / "session-state" / "audit-cp-0001" / "events.jsonl", records)
 
 
 def aider(home: Path, project: Path) -> None:

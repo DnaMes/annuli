@@ -138,7 +138,7 @@ def test_project_path_from_session_info(monkeypatch, tmp_path):
         {
             "type": "session.info",
             "timestamp": "2025-06-15T10:00:01",
-            "data": {"message": "Folder /home/user/coolrepo has been added to trust"},
+            "data": {"message": "Folder /home/user/cool repo has been added to trust"},
         },
         {
             "type": "user.message",
@@ -156,7 +156,7 @@ def test_project_path_from_session_info(monkeypatch, tmp_path):
 
     sessions = list(CopilotCLIExtractor().extract_sessions())
     assert len(sessions) == 1
-    assert sessions[0].project_path == "/home/user/coolrepo"
+    assert sessions[0].project_path == "/home/user/cool repo"
 
 
 def test_assistant_tool_requests_captured(monkeypatch, tmp_path):
@@ -285,3 +285,93 @@ def test_extract_multiple_sessions(monkeypatch, tmp_path):
     sessions = list(CopilotCLIExtractor().extract_sessions())
     assert len(sessions) == 3
     assert {s.session_id for s in sessions} == {"id-0", "id-1", "id-2"}
+
+
+# ---------------------------------------------------------------------------
+# events.jsonl in a folder per session, as current versions write it (#225)
+# ---------------------------------------------------------------------------
+
+
+def _event(kind: str, second: int, **data) -> dict:
+    return {"type": kind, "timestamp": f"2025-06-15T10:00:{second:02d}.000Z", "data": data}
+
+
+def _write_events(home: Path, session: str, name: str, records: list[dict]) -> None:
+    folder = _session_state_dir(home) / session
+    folder.mkdir(exist_ok=True)
+    text = "\n".join(json.dumps(r) for r in records)
+    (folder / name).write_text(text, encoding="utf-8")
+
+
+def _only_session(home: Path, monkeypatch):
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("COPILOT_HOME", raising=False)
+    [session] = CopilotCLIExtractor().extract_sessions()
+    return session
+
+
+def test_session_folder_with_results_and_reasoning(monkeypatch, tmp_path):
+    request = {"toolCallId": "c1", "name": "bash", "arguments": {"command": "make test"}}
+    patch = {"toolCallId": "c2", "name": "apply_patch", "arguments": "*** Begin", "type": "custom"}
+    view = {"toolCallId": "c3", "name": "view", "arguments": '{"path": "a.py"}'}
+    records = [
+        _event("session.start", 0, copilotVersion="1.0.98", context={"cwd": "/w/my repo"}),
+        _event("user.message", 1, content="Run the tests"),
+        _event("assistant.reasoning", 2, reasoningId="r1", content="Tests first."),
+        _event(
+            "assistant.message",
+            3,
+            content="",
+            messageId="m1",
+            model="example-model",
+            reasoningText="Tests first.",
+            toolRequests=[request, patch, view],
+        ),
+        _event("tool.execution_start", 4, toolCallId="c1", toolName="bash", arguments={}),
+        _event(
+            "tool.execution_complete",
+            5,
+            toolCallId="c1",
+            success=False,
+            result={"content": "1 failing", "detailedContent": "1 failing\n  date.test"},
+            error={"code": "failure", "message": "Command exited with code 1"},
+            shellExecution={"exitCode": 1},
+        ),
+        _event(
+            "tool.execution_complete",
+            6,
+            toolCallId="c2",
+            success=True,
+            result={"content": "no error, 0 failed"},
+        ),
+        _event("tool.execution_complete", 7, toolCallId="ghost", success=True, result=None),
+        _event("tool.user_requested", 8, toolCallId="c4", toolName="bash", arguments={}),
+        _event("user.message", 9, content="skill text", source="skill-tests"),
+    ]
+    _write_events(tmp_path, "folder-id", "events.jsonl", records)
+    session = _only_session(tmp_path, monkeypatch)
+
+    assert session.session_id == "folder-id"
+    assert session.project_path == "/w/my repo"
+    answer = session.messages[1]
+    assert (answer.reasoning, answer.model) == ("Tests first.", "example-model")
+    shell, edit, read = answer.tool_calls
+    assert shell["output"] == "1 failing\n  date.test\nCommand exited with code 1"
+    assert (shell["status"], shell["exit_code"]) == ("failed", 1)
+    assert (edit["input"], edit["status"]) == ("*** Begin", "completed")
+    assert (read["input"], read["output"], read["status"]) == ({"path": "a.py"}, None, None)
+    orphan, own_shell, skill = session.messages[2:]
+    assert (orphan.role, orphan.status) == (Role.TOOL, "unmatched")
+    assert own_shell.tool_calls[0]["id"] == "c4"
+    assert skill.kind == "injected_context"
+
+
+def test_archived_journals_come_first_without_the_checkpoint_copy(monkeypatch, tmp_path):
+    first = _event("user.message", 1, content="first")
+    second = _event("user.message", 2, content="second")
+    _write_events(tmp_path, "s", "events.2.jsonl", [second])
+    _write_events(tmp_path, "s", "events.1.jsonl", [first])
+    head = [{**first, "checkpoint": True}, _event("user.message", 3, content="third")]
+    _write_events(tmp_path, "s", "events.jsonl", head)
+    session = _only_session(tmp_path, monkeypatch)
+    assert [m.content for m in session.messages] == ["first", "second", "third"]
