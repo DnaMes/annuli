@@ -21,6 +21,7 @@ from ..llm.tasks.knowledge import (
 from ..services.index import load_deleted_session_ids
 from ..storage.knowledge import get_session_knowledge, prompt_fingerprint, save_session_knowledge
 from ..storage.reader import load_session_messages_v2
+from ..utils.datetime import to_local_naive
 from ..utils.tooling import normalize_tool_name
 from .hydration import HydrationError, hydrate_session
 
@@ -91,7 +92,8 @@ def sessions_for_extraction(
         normalized = normalize_tool_name(tool) or tool
         sessions = [s for s in sessions if s.tool.value == normalized]
 
-    sessions = sorted(sessions, key=lambda s: s.created_at, reverse=True)
+    # The index mixes naive (local) and offset-aware timestamps; compare them in one frame.
+    sessions = sorted(sessions, key=lambda s: to_local_naive(s.created_at), reverse=True)
     if require_synced_messages:
         kept: List[UnifiedSession] = []
         for session in sessions:

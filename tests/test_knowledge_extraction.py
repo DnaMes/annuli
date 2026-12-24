@@ -115,3 +115,24 @@ def test_entry_from_dict_defaults_missing_keys():
     assert entry.session_id == "s1"
     assert entry.key_points == []
     assert isinstance(entry.timestamp, datetime)
+
+
+def test_sessions_for_extraction_sorts_naive_and_aware_timestamps(tmp_path):
+    """An index holding naive and offset-aware ``created`` values must not crash the sort (#222)."""
+    import json
+
+    from annuli.services.knowledge import sessions_for_extraction
+
+    index = {
+        "sessions": [
+            {"id": "naive-old", "tool": "claude-code", "created": "2026-01-01T10:00:00"},
+            {"id": "aware-new", "tool": "codex", "created": "2026-06-01T10:00:00+00:00"},
+            {"id": "naive-mid", "tool": "claude-code", "created": "2026-03-01T10:00:00"},
+        ]
+    }
+    (tmp_path / "index.json").write_text(json.dumps(index), encoding="utf-8")
+
+    sessions = sessions_for_extraction(tmp_path, limit=10, include_automated=True)
+
+    assert [s.session_id for s in sessions] == ["aware-new", "naive-mid", "naive-old"]
+    assert sessions[0].created_at.tzinfo is not None
