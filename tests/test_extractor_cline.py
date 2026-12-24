@@ -387,9 +387,9 @@ def test_extractors_registered():
     assert {Tool.CLINE, Tool.ROO_CODE, Tool.KILO_CODE} <= tools
 
 
-def test_parser_version_is_one():
-    assert PARSER_VERSION == 1
-    assert ClineExtractor.PARSER_VERSION == 1
+def test_parser_version():
+    assert PARSER_VERSION == 2
+    assert ClineExtractor.PARSER_VERSION == 2
 
 
 def test_secret_named_tool_inputs_are_not_rendered(tmp_path, monkeypatch):

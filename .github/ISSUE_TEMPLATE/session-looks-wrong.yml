@@ -1,0 +1,42 @@
+name: A session page looks wrong
+description: Text is missing, unreadable or in the wrong place for a session of one of the supported tools
+title: "[session page] <tool>: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: >
+        Do not paste secrets, tokens, private code or private conversation text.
+        Replace real content with made-up text and keep the structure.
+  - type: input
+    id: tool
+    attributes:
+      label: Tool and its version
+      placeholder: "for example: goose 1.2"
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+    validations:
+      required: true
+  - type: textarea
+    id: wrong
+    attributes:
+      label: What looks wrong
+      description: What you see on the page, and what you expected to see.
+    validations:
+      required: true
+  - type: textarea
+    id: sample
+    attributes:
+      label: Redacted sample (optional)
+      description: A few records from the tool's session file or database, with the content replaced.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: Output of `annuli --version`
+    validations:
+      required: true

@@ -17,7 +17,7 @@ from .cursor_agent import _open_plain_file, is_secret_field_name
 
 logger = logging.getLogger(__name__)
 
-PARSER_VERSION = 1
+PARSER_VERSION = 2
 _MAX_FILE_BYTES = 64 * 1024 * 1024  # json.load materialises the file: ~10x in memory
 _MAX_CONTENT_CHARS = 100_000
 _MAX_TITLE_CHARS = 200
@@ -474,13 +474,19 @@ class ClineFamilyExtractor(BaseExtractor):
         tool_results: Dict[str, bool],
     ) -> Optional[UnifiedMessage]:
         if role_str == "user":
-            if self._is_tool_result_only(blocks):
-                content = _cap_text(self._format_tool_result_blocks(blocks))
-                return UnifiedMessage(role=Role.TOOL, content=content, timestamp=timestamp)
             content_str = _cap_text(
                 _clean_user_text(self._format_user_blocks(blocks)), _MAX_CONTENT_CHARS
             )
             if not content_str:
+                # Cline appends <environment_details> text to tool results; keep the results.
+                results = [
+                    b
+                    for b in self._content_blocks(blocks)
+                    if isinstance(b, dict) and b.get("type") == "tool_result"
+                ]
+                if results:
+                    content = _cap_text(self._format_tool_result_blocks(results))
+                    return UnifiedMessage(role=Role.TOOL, content=content, timestamp=timestamp)
                 return None  # wrapper-only turn (task/environment tags): not a prompt
             return UnifiedMessage(role=Role.USER, content=content_str, timestamp=timestamp)
         if role_str == "assistant":
@@ -512,13 +518,6 @@ class ClineFamilyExtractor(BaseExtractor):
         if isinstance(content, dict):
             return [content]
         return []
-
-    @classmethod
-    def _is_tool_result_only(cls, blocks: Any) -> bool:
-        items = cls._content_blocks(blocks)
-        if not items:
-            return False
-        return all(isinstance(b, dict) and b.get("type") == "tool_result" for b in items)
 
     @classmethod
     def _format_user_blocks(cls, blocks: Any) -> str:

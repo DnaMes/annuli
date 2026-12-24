@@ -270,9 +270,12 @@ class MessageFormatter:
 
     def _normalize_markdown(self, content: str) -> str:
         """Normalize markdown formatting."""
-        content = re.sub(r"^(#{1,6})([^\s#])", r"\1 \2", content, flags=re.MULTILINE)
-        content = re.sub(r"^\s*[-*]\s*", "- ", content, flags=re.MULTILINE)
-        return content
+        parts = re.split(r"(```[\s\S]*?```)", content)
+        for i in range(0, len(parts), 2):  # odd parts are fenced code: never edited
+            part = re.sub(r"^(#{1,6})([^\s#])", r"\1 \2", parts[i], flags=re.MULTILINE)
+            # "* item" bullets only: not "**bold**", "*em*", "---" or blank lines.
+            parts[i] = re.sub(r"^([ \t]*)\*[ \t]+(?![* \t]*$)", r"\1- ", part, flags=re.MULTILINE)
+        return "".join(parts)
 
     def _clean_whitespace(self, content: str) -> str:
         """Clean up excessive whitespace while preserving structure."""

@@ -110,29 +110,32 @@ Details: [docs/INSTALL.md](docs/INSTALL.md) (Platforms and verification).
 
 ## Supported tools
 
-| Tool | Reads from | Notes |
-| --- | --- | --- |
-| `claude-code` | `~/.claude/projects/*/*.jsonl`, `subagents/*.jsonl` | JSONL transcripts, subagent runs included |
-| `gemini-cli` | `~/.gemini/tmp/*/chats/` | JSONL and JSON session files |
-| `codex` | `~/.codex/sessions/`, `~/.codex/archived_sessions/`, scratch copy of `state_5.sqlite` | Archived rollouts may be zstd-compressed |
-| `cursor` | Scratch copy of `~/.config/Cursor/User/globalStorage/state.vscdb`; `~/.cursor/projects/*/agent-transcripts/` | Reads its own store, plus agent transcripts |
-| `vscode-copilot` | `~/.config/Code/User/workspaceStorage/*/chatSessions/` | JSON and JSONL chat session files |
-| `visual-studio-copilot` | `<project>/.vs/<solution>/copilot-chat/*/sessions/*` | Visual Studio 2022 MessagePack version 1 histories, including mounted Windows profiles |
-| `copilot-cli` | `~/.copilot/session-state/*.jsonl` | CLI session state files |
-| `opencode` | `~/.local/share/opencode/`, `~/.opencode/` | JSON storage and `opencode.db`, opened read-only |
-| `antigravity` | `~/.gemini/antigravity*/brain/*/.../transcript_full.jsonl`, scratch copy of `conversation_summaries.db` | Reads its own store; layout differs between releases |
-| `aider` | `~/.aider.chat.history.md` per project | Markdown chat logs |
-| `pi` | `~/.pi/agent/sessions/`, `~/.omp/`, `~/.prime/` | Version 3 tree transcripts |
-| `command-code` | `~/.commandcode/projects/<slug>/` | JSONL transcripts, metadata and checkpoints |
-| `hermes` | Scratch copies of `~/.hermes/state.db` and `~/.hermes/profiles/*/state.db` | Reads its own store |
-| `cline` | VS Code `globalStorage/saoudrizwan.claude-dev/tasks/`, `~/.cline/data/sessions/` | Fixture-only coverage |
-| `roo-code` | VS Code `globalStorage/rooveterinaryinc.roo-cline/tasks/` | Fixture-only coverage |
-| `kilo-code` | VS Code `globalStorage/kilocode.kilo-code/tasks/` | Fixture-only coverage |
-| `goose` | Scratch copy of `~/.local/share/goose/sessions/sessions.db` and alternate roots | Fixture-only coverage |
-| `crush` | `~/.local/share/crush/projects.json` pointing at `<project>/.crush/crush.db`, scratch copy | Fixture-only coverage |
-| `qwen` | `~/.qwen/projects/<slug>/chats/*.jsonl`, `~/.qwen/tmp/` | Fixture-only coverage |
-| `zed` | Scratch copy of `~/.local/share/zed/threads/threads.db` | Reads its own store; fixture-only; zstd needs `zstandard` |
-| `factory-droid` | `~/.factory/sessions/<project-slug>/<session-uuid>.jsonl` | Fixture-only coverage |
+| Tool | Reads from | Notes | Evidence |
+| --- | --- | --- | --- |
+| `claude-code` | `~/.claude/projects/*/*.jsonl`, `subagents/*.jsonl` | JSONL transcripts, subagent runs included | real sessions |
+| `gemini-cli` | `~/.gemini/tmp/*/chats/` | JSONL and JSON session files | invented fixture |
+| `codex` | `~/.codex/sessions/`, `~/.codex/archived_sessions/`, scratch copy of `state_5.sqlite` | Archived rollouts may be zstd-compressed | real sessions |
+| `cursor` | Scratch copy of `~/.config/Cursor/User/globalStorage/state.vscdb`; `~/.cursor/projects/*/agent-transcripts/` | Reads its own store, plus agent transcripts | real sessions |
+| `vscode-copilot` | `~/.config/Code/User/workspaceStorage/*/chatSessions/` | JSON and JSONL chat session files | invented fixture |
+| `visual-studio-copilot` | `<project>/.vs/<solution>/copilot-chat/*/sessions/*` | Visual Studio 2022 MessagePack version 1 histories, including mounted Windows profiles | invented fixture |
+| `copilot-cli` | `~/.copilot/session-state/*.jsonl` | CLI session state files | invented fixture |
+| `opencode` | `~/.local/share/opencode/`, `~/.opencode/` | JSON storage and `opencode.db`, opened read-only | real sessions |
+| `antigravity` | `~/.gemini/antigravity*/brain/*/.../transcript_full.jsonl`, scratch copy of `conversation_summaries.db` | Reads its own store; layout differs between releases | real sessions |
+| `aider` | `~/.aider.chat.history.md` per project | Markdown chat logs | invented fixture |
+| `pi` | `~/.pi/agent/sessions/`, `~/.omp/`, `~/.prime/` | Version 3 tree transcripts | real sessions |
+| `command-code` | `~/.commandcode/projects/<slug>/` | JSONL transcripts, metadata and checkpoints | real sessions |
+| `hermes` | Scratch copies of `~/.hermes/state.db` and `~/.hermes/profiles/*/state.db` | Reads its own store | real sessions open; rendering checked with an invented fixture |
+| `cline` | VS Code `globalStorage/saoudrizwan.claude-dev/tasks/`, `~/.cline/data/sessions/` | JSON task history | invented fixture |
+| `roo-code` | VS Code `globalStorage/rooveterinaryinc.roo-cline/tasks/` | JSON task history | invented fixture |
+| `kilo-code` | VS Code `globalStorage/kilocode.kilo-code/tasks/` | JSON task history | invented fixture |
+| `goose` | Scratch copy of `~/.local/share/goose/sessions/sessions.db` and alternate roots | Reads its own store | invented fixture |
+| `crush` | `~/.local/share/crush/projects.json` pointing at `<project>/.crush/crush.db`, scratch copy | One database per project | invented fixture |
+| `qwen` | `~/.qwen/projects/<slug>/chats/*.jsonl`, `~/.qwen/tmp/` | JSONL chat files | invented fixture |
+| `zed` | Scratch copy of `~/.local/share/zed/threads/threads.db` | Reads its own store; zstd needs `zstandard` | invented fixture |
+| `factory-droid` | `~/.factory/sessions/<project-slug>/<session-uuid>.jsonl` | JSONL session files | invented fixture |
+
+"Evidence" says what the session page was checked with; verdicts and known flaws per tool are in
+[docs/TOOL-COVERAGE.md](docs/TOOL-COVERAGE.md).
 
 A tool is listed as `Not found` by `annuli check` when its data directory is absent.
 Annuli reads what the tools already store on disk; it never writes into them.
@@ -358,6 +361,7 @@ which gives the longer explanations.
 - [docs/MCP.md](docs/MCP.md): MCP tools and client registration
 - [docs/WEB-UI.md](docs/WEB-UI.md): routes, API and security model
 - [docs/DOCKER.md](docs/DOCKER.md): container setup and host-specific settings
+- [docs/TOOL-COVERAGE.md](docs/TOOL-COVERAGE.md): how readable the session page is for each tool, and on what evidence
 - [docs/PRIVACY.md](docs/PRIVACY.md): read locations, data directory, providers
 - [docs/HOWTO.md](docs/HOWTO.md): short recipes for common tasks
 - [docs/API_REFERENCE.md](docs/API_REFERENCE.md): HTTP and MCP integration surfaces

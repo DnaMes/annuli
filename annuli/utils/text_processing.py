@@ -513,7 +513,9 @@ def format_tool_result(
         content_chips.append(f'<span class="action-meta">warnings {warning_count}</span>')
     if error_count > 0:
         content_chips.append(f'<span class="action-meta">errors {error_count}</span>')
-    if additions > 0 or deletions > 0:
+    # "- " alone is a Markdown list in a file, not a diff.
+    is_diff = (additions and deletions) or "@@" in text or "diff --git" in lowered
+    if is_diff and (additions or deletions):
         content_chips.append(f'<span class="action-meta">diff +{additions}/-{deletions}</span>')
 
     # Long output opens as a preview; the client folds it (full text stays in the DOM for copy).

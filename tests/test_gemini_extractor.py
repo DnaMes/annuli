@@ -521,5 +521,5 @@ def test_parse_session_reasoning_appended_to_content(monkeypatch, tmp_path):
     assistant_msgs = [m for m in s.messages if m.role == Role.ASSISTANT]
     assert len(assistant_msgs) == 1
     content = assistant_msgs[0].content
-    assert "main answer" in content
-    assert "Thoughts" in content
+    assert content == "The main answer is here."
+    assert "Internal thought process" in assistant_msgs[0].reasoning

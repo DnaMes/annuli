@@ -317,7 +317,7 @@ def test_qwen_registered():
 
 
 def test_qwen_parser_version():
-    assert PARSER_VERSION == 1
+    assert PARSER_VERSION == 2
 
 
 def test_qwen_record_limit_bounds_memory(home, monkeypatch):

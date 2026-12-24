@@ -5,6 +5,11 @@ The version is the single source of truth in `annuli/__init__.py`.
 
 ## [Unreleased]
 
+### Added
+
+- [docs/TOOL-COVERAGE.md](docs/TOOL-COVERAGE.md) lists for every tool how the session page was
+  checked and what is still wrong, with an issue form for pages that look wrong.
+
 ### Changed
 
 - `google-auth` is no longer a core dependency; it comes with the `gemini` extra
@@ -16,6 +21,13 @@ The version is the single source of truth in `annuli/__init__.py`.
 - Sessions skipped for having fewer than 3 prompts are now also explained by an empty
   `annuli list` and by the web UI's empty dashboard and session list.
 - `annuli check` says what to do next when it finds no tool.
+- The session page keeps the blank line before a list, shows headings and lists as such, and
+  no longer turns a line starting with `**bold**` or `---` into a broken bullet or edits
+  lines inside code blocks. A file that contains a list is no longer labelled as a diff.
+- Cline, Roo Code and Kilo Code tool results are no longer dropped when the tool adds its
+  environment details to them. Gemini CLI tool output shows as text instead of JSON, and its
+  thinking is no longer repeated under the answer. Qwen Code sessions end at their last
+  record instead of at the file's modification time.
 - Find in session: the bar stays hidden until opened, a hit late in a long message or inside a
   folded card stays in view, and a tool result folded into its call card no longer adds a
   match that is not on the page.

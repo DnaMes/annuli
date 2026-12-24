@@ -96,6 +96,14 @@
         .mono-ui, code, pre, kbd, .code-card-meta, .message-time, .toc-item-meta { font-family: "Source Code Pro", "SF Mono", Menlo, monospace; }
         .prose { font-size: 14px; line-height: 1.75; color: var(--text); }
         .prose p { margin-bottom: 1.15em; }
+        .prose :is(h1, h2, h3, h4, h5, h6) { font-weight: 700; line-height: 1.35; margin: 1.2em 0 0.5em; }
+        .prose h1 { font-size: 1.4em; }
+        .prose h2 { font-size: 1.25em; }
+        .prose h3 { font-size: 1.1em; }
+        .prose ul { list-style: disc; }
+        .prose ol { list-style: decimal; }
+        .prose :is(ul, ol) { padding-left: 1.5em; margin-bottom: 1.15em; }
+        .prose > :first-child { margin-top: 0; }
         .prose pre { background: #f8fafc !important; border: 1px solid #e2e8f0; border-radius: 14px; margin: 1.5em 0; overflow-x: auto; max-width: 100%; }
         html.dark .prose pre { background: #07070a !important; border-color: #26262d; }
         .prose code { font-family: "SF Mono", Menlo, monospace; font-size: 12.5px; background: #eef2ff; padding: 2px 4px; border-radius: 4px; word-break: normal; overflow-wrap: anywhere; white-space: pre-wrap; }

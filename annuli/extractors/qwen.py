@@ -18,7 +18,7 @@ from .sqlite_common import cap_text, render_tool_arguments, tool_result_status
 
 logger = logging.getLogger(__name__)
 
-PARSER_VERSION = 1
+PARSER_VERSION = 2
 _MAX_FILE_BYTES = 256 * 1024 * 1024
 _MAX_LINE_CHARS = 8 * 1024 * 1024
 _MAX_RECORDS = 100_000
@@ -266,7 +266,7 @@ class QwenExtractor(BaseExtractor):
 
         messages: List[UnifiedMessage] = []
         created_at = file_mtime
-        last_updated = file_mtime
+        last_updated: Optional[datetime] = None
 
         for uid in active_ids:
             if len(messages) >= _MAX_MESSAGES:
@@ -276,7 +276,7 @@ class QwenExtractor(BaseExtractor):
             ts = _safe_ts(rec.get("timestamp"), file_mtime)
             if ts < created_at:
                 created_at = ts
-            if ts > last_updated:
+            if last_updated is None or ts > last_updated:
                 last_updated = ts
             parent_uuid = rec.get("parentUuid")
             parent_id = parent_uuid if isinstance(parent_uuid, str) else None
@@ -395,7 +395,7 @@ class QwenExtractor(BaseExtractor):
             tool=Tool.QWEN,
             session_id=session_id,
             created_at=created_at,
-            last_updated=last_updated,
+            last_updated=last_updated or file_mtime,
             messages=messages,
             project_path=project_path,
             thread_id=thread_id,

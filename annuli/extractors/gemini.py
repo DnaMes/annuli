@@ -120,7 +120,7 @@ class GeminiCLIExtractor(BaseExtractor):
     # they always had (only sessions imported before are tagged, the index does not grow).
     # 4: subagent sessions under ``chats/<parent>/`` also carry ``parent_session_id`` and
     # ``relation="subagent"``.
-    PARSER_VERSION = 4
+    PARSER_VERSION = 5
     AUTOMATED_BYPASSES_PROMPT_FLOOR = False
 
     def __init__(self):
@@ -500,6 +500,19 @@ class GeminiCLIExtractor(BaseExtractor):
         return ""
 
     @staticmethod
+    def _result_text(result: Any) -> str:
+        """The text inside ``functionResponse`` parts; anything else stays JSON."""
+        texts: List[str] = []
+        for part in result if isinstance(result, list) else [result]:
+            response = part.get("functionResponse") if isinstance(part, dict) else None
+            body = response.get("response") if isinstance(response, dict) else None
+            text = (body.get("output") or body.get("error")) if isinstance(body, dict) else None
+            if not isinstance(text, str):
+                return json.dumps(result, ensure_ascii=False, default=str)
+            texts.append(text)
+        return "\n".join(texts)
+
+    @staticmethod
     def _format_tool_call(tc: Dict[str, Any]) -> str:
         tool_name = tc.get("name", tc.get("displayName", "Unknown"))
         tool_args = tc.get("args", {})
@@ -565,7 +578,7 @@ class GeminiCLIExtractor(BaseExtractor):
         for tc in raw_calls:
             result = tc.get("result")
             if result is not None and not isinstance(result, str):
-                result = json.dumps(result, ensure_ascii=False, default=str)
+                result = self._result_text(result)
             if isinstance(result, str) and len(result) > _MAX_TOOL_OUTPUT_CHARS:
                 result = result[:_MAX_TOOL_OUTPUT_CHARS] + "\n[truncated]"
             tool_calls.append(
@@ -581,10 +594,9 @@ class GeminiCLIExtractor(BaseExtractor):
             rendered = "\n\n".join(self._format_tool_call(tc) for tc in raw_calls)
             content = f"{content}\n\n{rendered}" if content else rendered
 
+        # The page and the export fold ``reasoning``; appending it here showed it twice.
         if reasoning and not content:
             content = reasoning
-        elif reasoning and content:
-            content = f"{content}\n\n---\n**Thoughts:**\n{reasoning}"
 
         tokens = msg.get("tokens")
         msg_id = msg.get("id")
