@@ -63,7 +63,7 @@ def _safe_ts(value: Any, fallback: datetime) -> datetime:
 class CursorExtractor(BaseExtractor):
     """Extract chat history from Cursor IDE."""
 
-    PARSER_VERSION = 5
+    PARSER_VERSION = 6
 
     def __init__(self):
         self.db_path = Path.home() / ".config" / "Cursor" / "User" / "globalStorage" / "state.vscdb"
