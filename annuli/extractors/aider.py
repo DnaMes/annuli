@@ -11,12 +11,16 @@ that project, with this Markdown structure::
 
     an assistant response, written with no prefix
 
-    > a tool / error / info message (blockquote)
+    > a notice from aider itself (files added, tokens used, edits applied)
 
 - ``# aider chat started at ...`` (H1) delimits a new session.
 - ``#### `` (H4) prefixes user input; multi-line input repeats the prefix.
-- Un-prefixed text is assistant output.
-- ``> `` prefixes tool/info/error messages.
+- ``> `` prefixes notices.
+- Aider ends its own prefixed lines with two spaces; an answer is written as it is, so a
+  heading or quote without them belongs to the answer.
+- Only the session start has a time.
+
+Source: Aider-AI/aider ``aider/io.py`` (``user_input``, ``ai_output``, ``append_chat_history``).
 
 We treat each ``# aider chat started at`` block as one UnifiedSession and
 group consecutive same-role lines into a single UnifiedMessage.
@@ -45,12 +49,18 @@ HISTORY_FILENAME = ".aider.chat.history.md"
 _SESSION_HEADER = re.compile(r"^#\s+aider chat started at\s+(.+?)\s*$")
 # "#### user prompt text"  (H4 — distinct from markdown headings in replies)
 _USER_PREFIX = "#### "
-# "> tool / info message"
-_TOOL_PREFIX = "> "
+# "> notice"
+_NOTICE_PREFIX = "> "
+_LINE_BREAK = "  "  # ends every prefixed line aider writes
+_EMPTY_INPUT = "<blank>"
+# aider/reasoning_tags.py
+_REASONING_RE = re.compile(r"<(thinking-content-[0-9a-f]{32})>(.*?)</\1>", re.DOTALL)
 
 
 class AiderExtractor(BaseExtractor):
     """Extract chat history from Aider's per-project Markdown logs."""
+
+    PARSER_VERSION = 2
 
     def __init__(self) -> None:
         self.history_files = self._discover_history_files()
@@ -179,34 +189,46 @@ class AiderExtractor(BaseExtractor):
         messages: List[UnifiedMessage] = []
         current_role: Optional[Role] = None
         buffer: List[str] = []
+        # Editors that trim trailing spaces remove the mark; then every prefix counts.
+        marked = any(
+            line.startswith((_USER_PREFIX, _NOTICE_PREFIX)) and line.endswith(_LINE_BREAK)
+            for line in lines
+        )
 
         def _flush() -> None:
-            if current_role is None:
-                return
             content = "\n".join(buffer).strip()
-            if content:
-                messages.append(
-                    UnifiedMessage(
-                        role=current_role,
-                        content=content,
-                        timestamp=session_time,
-                    )
+            reasoning = None
+            if current_role is Role.ASSISTANT:
+                reasoning = "\n".join(m[1].strip() for m in _REASONING_RE.findall(content)) or None
+                content = _REASONING_RE.sub("", content).strip()
+            if current_role is None or content == _EMPTY_INPUT or not (content or reasoning):
+                return
+            messages.append(
+                UnifiedMessage(
+                    role=current_role,
+                    content=content,
+                    timestamp=session_time,
+                    reasoning=reasoning,
                 )
+            )
 
         for raw_line in lines:
-            if raw_line.startswith(_USER_PREFIX):
+            own = raw_line.endswith(_LINE_BREAK) or not marked
+            if own and raw_line.startswith(_USER_PREFIX):
                 role: Role = Role.USER
-                content_line = raw_line[len(_USER_PREFIX) :]
-            elif raw_line == "####":
-                # Aider writes a bare "####" for a blank user line.
+                content_line = raw_line[len(_USER_PREFIX) :].rstrip()
+            elif own and raw_line.rstrip() == "####":
+                # A bare "####" is an empty line of the prompt.
                 role = Role.USER
                 content_line = ""
-            elif raw_line.startswith(_TOOL_PREFIX):
-                role = Role.TOOL
-                content_line = raw_line[len(_TOOL_PREFIX) :]
+            elif own and raw_line.startswith(_NOTICE_PREFIX):
+                role = Role.INFO
+                content_line = raw_line[len(_NOTICE_PREFIX) :].rstrip()
             elif raw_line.strip() == "":
-                # Blank line — keep it inside the current message for spacing.
-                if current_role is not None:
+                if current_role is Role.USER:  # a prompt has no unprefixed empty line
+                    _flush()
+                    current_role, buffer = None, []
+                elif current_role is not None:
                     buffer.append(raw_line)
                 continue
             else:

@@ -96,7 +96,7 @@ def test_user_assistant_tool_roles_parsed(monkeypatch, tmp_path):
     sessions = sorted(AiderExtractor().extract_sessions(), key=lambda s: s.created_at)
     first = sessions[0]
     roles = [m.role for m in first.messages]
-    assert roles == [Role.USER, Role.ASSISTANT, Role.TOOL]
+    assert roles == [Role.USER, Role.ASSISTANT, Role.INFO]
 
 
 def test_multiline_user_prompt_joined(monkeypatch, tmp_path):
@@ -170,3 +170,44 @@ def test_malformed_file_does_not_crash(monkeypatch, tmp_path):
     # No session header -> the leading noise block has no user prompt and is
     # dropped by should_import_session; extraction must not raise.
     assert list(AiderExtractor().extract_sessions()) == []
+
+
+def test_only_lines_aider_ends_with_two_spaces_are_prefixed(monkeypatch, tmp_path):
+    """aider/io.py ends its own lines with two spaces and writes answers as they are."""
+    tag = "thinking-content-" + "0a" * 16
+    lines = [
+        "# aider chat started at 2024-03-01 10:00:00",
+        "",
+        "> Added a.py to the chat.  ",
+        "",
+        "#### first prompt  ",
+        "####   ",
+        "#### its second paragraph  ",
+        "",
+        f"<{tag}>",
+        "a thought",
+        f"</{tag}>",
+        "",
+        "#### A heading in the answer",
+        "> a quote in the answer",
+        "",
+        "> Tokens: 1k sent, 20 received.  ",
+        "",
+        "#### <blank>  ",
+        "",
+        "#### second prompt  ",
+        "",
+        "#### third prompt  ",
+    ]
+    _write_history(tmp_path, "proj", "\n".join(lines) + "\n")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    [session] = AiderExtractor().extract_sessions()
+    assert [(m.role, m.content) for m in session.messages] == [
+        (Role.INFO, "Added a.py to the chat."),
+        (Role.USER, "first prompt\n\nits second paragraph"),
+        (Role.ASSISTANT, "#### A heading in the answer\n> a quote in the answer"),
+        (Role.INFO, "Tokens: 1k sent, 20 received."),
+        (Role.USER, "second prompt"),
+        (Role.USER, "third prompt"),
+    ]
+    assert session.messages[2].reasoning == "a thought"
