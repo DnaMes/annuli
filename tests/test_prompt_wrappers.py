@@ -280,3 +280,101 @@ def test_export_rewrites_a_session_a_newer_parser_read(tmp_path, monkeypatch):
     assert "old reading" in export(4, "old reading")
     assert "old reading" in export(4, "ignored: file is current")
     assert "new reading" in export(5, "new reading")
+
+
+def test_info_records_the_extractor_marked_as_harness_text_are_folded():
+    """OpenCode's synthetic parts and the like: not Markdown running through the answer (#224)."""
+    session = _session(
+        Tool.OPENCODE,
+        _msg(Role.USER, "why is the last row dropped?"),
+        _msg(Role.INFO, "## Import notes\n\n- file content", kind="injected_context"),
+        _msg(Role.INFO, "Compacted: the importer was fixed.", kind="compaction_summary"),
+    )
+    _enrich(session)
+    context, summary = session.pairs[0]["responses"]
+
+    assert context.display_role == "event"
+    assert "<h2" not in context.formatted_content
+    assert context.formatted_content.startswith("<details")
+    assert "Attached context" in context.formatted_content
+    assert summary.display_role == "info" and "<details" not in summary.formatted_content
+
+
+def test_a_thinking_summary_stored_as_text_too_shows_once():
+    thought = "The last row is probably lost."
+    session = _session(
+        Tool.CODEX,
+        _msg(Role.USER, "why?"),
+        _msg(Role.ASSISTANT, f"💭 {thought}", reasoning=thought),
+        _msg(Role.ASSISTANT, "Because of the slice.", reasoning=thought),
+    )
+    _enrich(session)
+    summary, answer = session.pairs[0]["responses"]
+
+    assert thought in summary.formatted_reasoning and summary.formatted_content == ""
+    assert "Because of the slice." in answer.formatted_content
+
+
+@pytest.mark.parametrize(
+    ("provider", "names"),
+    [
+        ("ollama", "Ollama"),
+        ("openrouter", "OPENROUTER_API_KEY"),
+        ("gemini", "GEMINI_API_KEY"),
+        ("claude-cli", "CLI"),
+        ("jev", "--provider"),
+    ],
+)
+def test_an_unavailable_provider_names_its_own_fix(provider, names):
+    from annuli.llm.factory import unavailable_hint
+
+    hint = unavailable_hint(provider)
+    assert names in hint
+    assert ("GEMINI_API_KEY" in hint) == (provider == "gemini")
+
+
+def test_html_export_folds_wrappers_and_instructions():
+    from annuli.exporters.html import render_session_html
+
+    cursor = render_session_html(_session(Tool.CURSOR, _msg(Role.USER, _CURSOR_PROMPT)))
+    body = cursor.split("<body", 1)[1]
+    assert body.index("please fix the login form") < body.index("<details><summary>Attached")
+    assert "manually_attached_skills" not in body.split("<details", 1)[0]
+
+    thought = "The last row is probably lost."
+    codex = render_session_html(
+        _session(
+            Tool.CODEX,
+            _msg(Role.SYSTEM, "You are Codex.", kind="injected_context"),
+            _msg(Role.USER, "rename the helper"),
+            _msg(Role.ASSISTANT, f"💭 {thought}", reasoning=thought),
+        )
+    ).split("<body", 1)[1]
+    assert "<details><summary>System prompt</summary>" in codex
+    assert "You are Codex." not in codex.split("<details", 1)[0]
+    assert codex.count(thought) == 1
+
+
+def test_mcp_messages_carry_the_prompt_not_the_harness_text():
+    from annuli.interfaces.api_payloads import serialize_live_session
+
+    session = _session(
+        Tool.CODEX,
+        _msg(Role.SYSTEM, "You are Codex.", kind="injected_context"),
+        _msg(Role.USER, "rename the helper"),
+        _msg(Role.ASSISTANT, "Done."),
+    )
+    agent = serialize_live_session(session, include_messages=True, for_agent=True)["messages"]
+    assert [(m["index"], m["content"]) for m in agent] == [
+        (0, ""),
+        (1, "rename the helper"),
+        (2, "Done."),
+    ]
+    assert agent[0]["context_omitted"] == "System prompt"
+    api = serialize_live_session(session, include_messages=True)["messages"]
+    assert api[0]["content"] == "You are Codex." and "context_omitted" not in api[0]
+
+    cursor = _session(Tool.CURSOR, _msg(Role.USER, _CURSOR_PROMPT))
+    (prompt,) = serialize_live_session(cursor, include_messages=True, for_agent=True)["messages"]
+    assert prompt["content"] == "please fix the login form"
+    assert prompt["context_omitted"] == "Attached context"

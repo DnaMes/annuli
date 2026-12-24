@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import Any, Dict, Iterable, List, Optional
 
 from ..storage.fts import snippet_to_text
+from ..utils.injected import classify_injected_display, split_injected
 
 
 def _isoformat(value: Any) -> Optional[str]:
@@ -90,6 +91,32 @@ def serialize_search_result(result: Dict[str, Any]) -> Dict[str, Any]:
 
 def serialize_live_message(message: Any, index: Optional[int] = None) -> Dict[str, Any]:
     """Serialize a live UnifiedMessage for API/MCP responses."""
+    return _message_payload(message, index)
+
+
+def serialize_message_for_agent(message: Any, index: int, tool: str) -> Dict[str, Any]:
+    """The message as an agent should read it: the human's words and the answers.
+
+    Harness text (system prompts, wrappers around a prompt, task notifications) is left
+    out and named in ``context_omitted``; the message keeps its place and index.
+    """
+    payload = _message_payload(message, index)
+    content = payload["content"] or ""
+    role = payload["role"] or ""
+    injected = classify_injected_display(tool, role, content, {})
+    harness = getattr(message, "kind", "text") == "injected_context" and role in ("system", "info")
+    if injected.kind == "event" or (harness and content.strip()):
+        payload["content"] = ""
+        payload["context_omitted"] = injected.label or "Attached context"
+    elif role == "user":
+        human, context = split_injected(tool, content)
+        if context:
+            payload["content"] = human
+            payload["context_omitted"] = "Attached context"
+    return payload
+
+
+def _message_payload(message: Any, index: Optional[int] = None) -> Dict[str, Any]:
     return {
         "index": index,
         "message_id": getattr(message, "message_id", None),
@@ -107,8 +134,12 @@ def serialize_live_session(
     session: Any,
     session_meta: Optional[Dict[str, Any]] = None,
     include_messages: bool = False,
+    for_agent: bool = False,
 ) -> Dict[str, Any]:
-    """Serialize a live UnifiedSession for detail responses."""
+    """Serialize a live UnifiedSession for detail responses.
+
+    ``for_agent`` leaves harness text out of the messages (MCP); the JSON API keeps it.
+    """
     payload = {
         "id": getattr(session, "session_id", None),
         "tool": getattr(getattr(session, "tool", None), "value", None),
@@ -137,8 +168,11 @@ def serialize_live_session(
         "live": True,
     }
     if include_messages:
+        tool = payload["tool"] or ""
         payload["messages"] = [
-            serialize_live_message(message, index=index)
+            serialize_message_for_agent(message, index, tool)
+            if for_agent
+            else serialize_live_message(message, index=index)
             for index, message in enumerate(getattr(session, "messages", []))
         ]
     return payload

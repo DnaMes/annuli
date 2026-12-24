@@ -14,9 +14,10 @@ from annuli.formatting.turns import (
 from annuli.formatting.turns import (
     tool_only_calls as _tool_only_calls,
 )
+from annuli.utils.datetime import to_local_naive
 from annuli.utils.formatting import format_message as format_message_with_rules
+from annuli.utils.injected import DisplayKind, first_words_title, split_injected
 from annuli.utils.injected import classify_injected_display as _classify_injected_display
-from annuli.utils.injected import first_words_title, split_injected
 from annuli.utils.text_processing import format_tool_result, strip_ansi
 from annuli.utils.tool_text import iter_calls, join_call_args
 
@@ -573,6 +574,14 @@ def enrich_session_for_detail(
             original,
             provider_rules,
         )
+        if (
+            injected.kind != "event"
+            and message.role.value in ("info", "system")
+            and getattr(message, "kind", "text") == "injected_context"
+            and original.strip()
+        ):
+            # What the extractor marked as written by the harness is not conversation.
+            injected = DisplayKind("event", label="Attached context")
         if injected.kind == "event":
             message.display_role = "event"
             message.formatted_content = format_session_event(injected.label, original)
@@ -629,6 +638,12 @@ def enrich_session_for_detail(
                 format_message_content_fn=format_message_content_fn,
                 format_tool_calls_fn=format_tool_calls_fn,
             )
+
+        if message.reasoning and (
+            (message.content or "").strip().removeprefix("💭").strip() == message.reasoning.strip()
+        ):
+            # Codex stores a thinking summary as the record's text too: show it once, folded.
+            message.formatted_content = ""
 
         if message.role.value == "tool" and original.lstrip().startswith("[Tool:"):
             # A call record that carries its own output (Pi's bashExecution).
@@ -734,6 +749,7 @@ def build_thread_detail_payload(
     get_style_fn,
     noise_rules=None,
     sanitize_rendered_html_fn=None,
+    format_thinking_fn=None,
 ) -> Dict[str, Any]:
     thread_sessions = [
         session for session in index_sessions if session.get("thread_id") == thread_id
@@ -781,51 +797,63 @@ def build_thread_detail_payload(
                 continue
             found_ids.add(sid)
 
-            normalize_session_messages_for_display(session, noise_rules=noise_rules)
+            # The session page's own preparation: prompts without harness wrappers,
+            # instructions and tool output folded.
+            toc = enrich_session_for_detail(
+                session,
+                {},
+                format_message_content_fn,
+                format_tool_calls_fn,
+                format_thinking_fn or (lambda text: ""),
+                noise_rules=noise_rules,
+            )
+            toc_text = {entry["index"]: entry["text"] for entry in toc}
 
             session_count += 1
             tool_set.add(session.tool.value)
-            for message in session.messages:
-                content = render_message_body(
-                    message,
-                    format_message_content_fn=format_message_content_fn,
-                    format_tool_calls_fn=format_tool_calls_fn,
-                )
-                if sanitize_rendered_html_fn and content:
-                    content = sanitize_rendered_html_fn(content)
-                label = (
-                    "You"
-                    if message.role.value == "user"
-                    else get_style_fn(session.tool.value)["name"]
-                )
-                messages.append(
-                    {
-                        "role": message.role,
-                        "timestamp": message.timestamp,
-                        "content": content,
-                        "raw_content": message.content or "",
-                        "label": label,
-                        "style": get_style_fn(session.tool.value),
-                    }
-                )
+            style = get_style_fn(session.tool.value)
+            for pair in session.pairs:
+                for message in (pair["user"], *pair["responses"]):
+                    if message is None or message.merged_into_group:
+                        continue
+                    content = (message.formatted_reasoning or "") + (
+                        message.formatted_content or ""
+                    )
+                    if not content:
+                        continue
+                    if sanitize_rendered_html_fn and content:
+                        content = sanitize_rendered_html_fn(content)
+                    is_prompt = message.display_role == "user"
+                    messages.append(
+                        {
+                            "role": message.role,
+                            "display_role": message.display_role,
+                            "timestamp": message.timestamp,
+                            # one clock for every tool on the page
+                            "local_time": to_local_naive(message.timestamp).strftime("%H:%M"),
+                            "content": content,
+                            "raw_content": message.content or "",
+                            "label": "You" if is_prompt else style["name"],
+                            "style": style,
+                            "toc_text": toc_text.get(message.index, "") if is_prompt else "",
+                        }
+                    )
 
             if len(found_ids) >= len(target_ids):
                 break
 
-    messages.sort(key=lambda message: message["timestamp"])
-    toc_items = []
-    for idx, message in enumerate(messages):
-        if message["role"].value == "user" and message["raw_content"]:
-            preview = re.sub(r"\s+", " ", message["raw_content"]).strip()
-            if preview:
-                toc_items.append(
-                    {
-                        "index": idx,
-                        "text": preview[:60],
-                        "time": message["timestamp"].strftime("%H:%M"),
-                        "role": "user",
-                    }
-                )
+    # Sources mix naive (local) and offset-aware timestamps; compare them in one frame.
+    messages.sort(key=lambda message: to_local_naive(message["timestamp"]))
+    toc_items = [
+        {
+            "index": idx,
+            "text": message["toc_text"],
+            "time": message["local_time"],
+            "role": "user",
+        }
+        for idx, message in enumerate(messages)
+        if message["toc_text"]
+    ]
 
     continue_cmd = f"annuli-session switch gemini --thread-id {thread_id}"
     thread_meta = {
