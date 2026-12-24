@@ -5,6 +5,38 @@ The version is the single source of truth in `annuli/__init__.py`.
 
 ## [Unreleased]
 
+Stored sessions of the tools below are read again on the next sync when their files still exist.
+
+### Added
+
+- Sessions that were not found before: GitHub Copilot CLI's current folder per session (also
+  under `COPILOT_HOME`), VS Code chats of windows without a folder, and Cline's session folders
+  in `~/.cline/data/sessions/`.
+- Tool calls of Cline, Roo Code, Kilo Code, Goose, Crush, Qwen Code, Zed, Factory Droid and
+  Hermes show their input, output and the result the tool reported.
+- [docs/TOOL-COVERAGE.md](docs/TOOL-COVERAGE.md) names the source each file format was checked
+  against.
+
+### Fixed
+
+- VS Code Copilot: tool calls, their results and thinking are imported, and chats that VS Code
+  had written in one piece are no longer empty.
+- GitHub Copilot CLI: tool results, exit codes and thinking are imported, and a project path
+  with spaces is no longer cut.
+- Hermes: a tool call is marked as failed only when its result says so, not because the output
+  contains "error". Messages kept from before a compaction are no longer shown as summaries or
+  twice.
+- Gemini CLI: thinking shows without `**` and only once, and a tool's error is kept when it
+  also has output.
+- Cursor: the project is found when its path contains spaces.
+- Cline: tasks have their project, and calls the model wrote as text show as calls.
+- Aider: notices show as notices instead of tool results, and a heading or quote inside an
+  answer no longer starts a new prompt.
+- Visual Studio Copilot, Aider and Zed: the page and the Markdown export no longer print the
+  same time on every prompt, nor a duration, when the tool stored no message times.
+- A tool call without a recorded result is no longer shown as completed, a result whose call is
+  missing stays visible, and the Markdown export shows each output once.
+
 ## [2.6.0] - 2026-12-24
 
 ### Added

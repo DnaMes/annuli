@@ -118,7 +118,7 @@ Details: [docs/INSTALL.md](docs/INSTALL.md) (Platforms and verification).
 | `cursor` | Scratch copy of `~/.config/Cursor/User/globalStorage/state.vscdb`; `~/.cursor/projects/*/agent-transcripts/` | Reads its own store, plus agent transcripts | real sessions |
 | `vscode-copilot` | `~/.config/Code/User/workspaceStorage/*/chatSessions/` | JSON and JSONL chat session files | invented fixture |
 | `visual-studio-copilot` | `<project>/.vs/<solution>/copilot-chat/*/sessions/*` | Visual Studio 2022 MessagePack version 1 histories, including mounted Windows profiles | invented fixture |
-| `copilot-cli` | `~/.copilot/session-state/*.jsonl` | CLI session state files | invented fixture |
+| `copilot-cli` | `~/.copilot/session-state/` | CLI session state files | invented fixture |
 | `opencode` | `~/.local/share/opencode/`, `~/.opencode/` | JSON storage and `opencode.db`, opened read-only | real sessions |
 | `antigravity` | `~/.gemini/antigravity*/brain/*/.../transcript_full.jsonl`, scratch copy of `conversation_summaries.db` | Reads its own store; layout differs between releases | real sessions |
 | `aider` | `~/.aider.chat.history.md` per project | Markdown chat logs | invented fixture |
