@@ -121,21 +121,11 @@ except:  # NEVER
 
 ### Web UI Theming (web_templates.py)
 
-- CSS variables per theme in `html[data-theme="X"]` blocks
-- **Tailwind dark mode uses `.dark` class on `<html>`**
-- JavaScript `setTheme()` adds/removes `.dark` for dark themes only:
-
-```javascript
-const DARK_THEMES = [
-  "catppuccin",
-  "dracula",
-  "nord",
-  "monokai",
-  "github",
-  "tokyo",
-];
-// Light theme does NOT get .dark class
-```
+- Two themes, Light and Dark (`base.html`): CSS variables in `:root` and `html.dark`
+- **Tailwind dark mode uses `.dark` class on `<html>`**; a stored legacy theme name
+  (catppuccin, dracula, ...) counts as Dark
+- Accent surfaces use `--primary` / `--on-primary`; a hard-coded light colour needs an
+  `html.dark` override
 
 ### CLI Commands
 
