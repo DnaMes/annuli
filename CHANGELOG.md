@@ -5,6 +5,8 @@ The version is the single source of truth in `annuli/__init__.py`.
 
 ## [Unreleased]
 
+## [2.7.0] - 2026-12-25
+
 ### Security
 
 - With the `semantic` extra, and in the Docker image, a dependency (ONNX Runtime) uploaded usage
