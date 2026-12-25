@@ -67,7 +67,8 @@ def _page(session: UnifiedSession) -> str:
     )
 
 
-@pytest.mark.parametrize("tool", ["crush", "zed", "goose", "cline", "roo-code", "kilo-code"])
+# Crush is absent: it stores the call and the answer after it as separate messages.
+@pytest.mark.parametrize("tool", ["zed", "goose", "cline", "roo-code", "kilo-code"])
 def test_answer_after_a_call_is_prose_exported_and_found(tool, tmp_path, monkeypatch):
     home = tmp_path / "home"
     audit_home.build(home)
@@ -77,7 +78,7 @@ def test_answer_after_a_call_is_prose_exported_and_found(tool, tmp_path, monkeyp
     session = next(
         s for e in get_all_extractors() for s in e.extract_sessions() if s.tool.value == tool
     )
-    needle = "trailing newline" if tool in ("crush", "zed") else "what goes missing"
+    needle = "trailing newline" if tool == "zed" else "what goes missing"
     content = next(m.content for m in session.messages if needle in m.content)
     assert content.index("[Tool: ") < content.index(needle)  # same stored message
 

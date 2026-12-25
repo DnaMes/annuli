@@ -30,7 +30,8 @@ _MAX_TOOL_ARG_CHARS = 200
 _MAX_MESSAGES = 20_000
 
 _MAX_LOG_BYTES = 1024 * 1024
-_WORKSPACE_RE = re.compile(r"workspacePath=(\S+)")
+# The path ends the log line, so it may hold spaces.
+_WORKSPACE_RE = re.compile(r"workspacePath=(.+)")
 _TIMESTAMP_RE = re.compile(
     r"<timestamp>\w+, (\w{3} \d{1,2}, \d{4}, \d{1,2}:\d{2} [AP]M) "
     r"\(UTC([+-]\d{1,2})?(?::(\d{2}))?\)</timestamp>"
@@ -271,9 +272,11 @@ def _workspace_path(transcript: Path) -> Optional[str]:
     except OSError:
         return None
     for match in _WORKSPACE_RE.finditer(head):
-        # The slug is the path with separators flattened; skip other workspaces.
-        if re.sub(r"[^A-Za-z0-9]+", "-", match.group(1)).strip("-") == slug_dir.name:
-            return match.group(1)
+        path = match.group(1).strip()
+        for folder in (path, path.split()[0] if path else ""):  # text may follow the path
+            # The slug is the path with separators flattened; skip other workspaces.
+            if folder and re.sub(r"[^A-Za-z0-9]+", "-", folder).strip("-") == slug_dir.name:
+                return folder
     return None
 
 

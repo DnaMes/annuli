@@ -14,7 +14,7 @@ from annuli.formatting.turns import (
 from annuli.formatting.turns import (
     tool_only_calls as _tool_only_calls,
 )
-from annuli.utils.datetime import to_local_naive
+from annuli.utils.datetime import message_times_known, to_local_naive
 from annuli.utils.formatting import format_message as format_message_with_rules
 from annuli.utils.injected import DisplayKind, first_words_title, split_injected
 from annuli.utils.injected import classify_injected_display as _classify_injected_display
@@ -425,6 +425,9 @@ def group_flat_tool_steps(pairs: List[Dict[str, Any]], format_tool_calls_fn) -> 
             if resp.display_role == "tool":  # a tool role row or a Claude "[Tool Result]" user row
                 original = getattr(resp, "original_content", None) or resp.content or ""
                 output = re.sub(r"^\s*\[Tool Result\]\s*", "", original)
+                if getattr(resp, "status", None) == "unmatched":  # no card shows this output
+                    _flush()
+                    continue
                 if calls:
                     if _attach_result(calls, output) or shown_outputs:
                         run.append(resp)
@@ -459,10 +462,14 @@ def annotate_turns(pairs: List[Dict[str, Any]]) -> None:
     """Add per-turn display fields: ``day_label`` when the date changes, model and token sums.
 
     Computed over the whole session so a lazily loaded page only shows a day separator
-    where the date really changes.
+    where the date really changes. ``times_known`` is False when the tool stored no time
+    per message, so the page shows none.
     """
     previous_day = None
+    records = [r for pair in pairs for r in (pair["user"], *pair["responses"]) if r]
+    times_known = message_times_known(records)
     for pair in pairs:
+        pair["times_known"] = times_known
         first = pair["user"] or (pair["responses"][0] if pair["responses"] else None)
         stamp = getattr(first, "timestamp", None)
         day = stamp.date() if stamp else None
@@ -527,6 +534,7 @@ def enrich_session_for_detail(
     provider_rules.update(provider_specific)
 
     toc = []
+    times_known = message_times_known(session.messages)
     visible_count = 0
     prompt_count = 0
     pairs = []
@@ -609,7 +617,7 @@ def enrich_session_for_detail(
                     {
                         "index": idx,
                         "text": text,
-                        "time": message.timestamp.strftime("%H:%M"),
+                        "time": message.timestamp.strftime("%H:%M") if times_known else "",
                         "role": "user",
                     }
                 )

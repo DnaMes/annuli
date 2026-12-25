@@ -121,7 +121,7 @@ def test_tool_use_and_results_completed_and_failed(home):
     assert len(sessions) == 1
     msgs = sessions[0].messages
     assert msgs[1].content.startswith("[Tool: read_file]")
-    events = [e for m in msgs for e in m.tool_events]
+    events = [e for m in msgs for e in m.tool_calls]
     assert len(events) == 2
     assert events[0]["status"] == "completed" and events[0]["is_error"] is False
     assert events[1]["status"] == "failed" and events[1]["is_error"] is True
@@ -409,8 +409,8 @@ def test_extractors_registered():
 
 
 def test_parser_version():
-    assert PARSER_VERSION == 3
-    assert ClineExtractor.PARSER_VERSION == 3
+    assert PARSER_VERSION == 4
+    assert ClineExtractor.PARSER_VERSION == 4
 
 
 def test_secret_named_tool_inputs_are_not_rendered(tmp_path, monkeypatch):
@@ -482,3 +482,107 @@ def test_oversized_title_and_content_are_capped(tmp_path, monkeypatch):
 
     assert len(session.title) <= 200
     assert all(len(m.content) <= 100_000 for m in session.messages)
+
+
+def _text(value: str) -> dict[str, Any]:
+    return {"type": "text", "text": value}
+
+
+def test_text_form_calls_become_calls_and_replies_stay_prompts(home):
+    """cline v3.30.0 src/shared/tools.ts and ToolResultUtils.ts, for models without tool calls."""
+    page = "<html>\n<b>x</b>\n</html>"
+    history = [
+        {"role": "user", "content": [_text("<task>\nbuild it\n</task>")]},
+        {
+            "role": "assistant",
+            "content": f"Writing.\n\n<write_to_file>\n<path>a.html</path>\n<content>\n{page}\n"
+            "</content>\n</write_to_file>",
+        },
+        {
+            "role": "user",
+            "content": [
+                _text("[write_to_file for 'a.html'] Result:"),
+                _text("The user denied this operation."),
+            ],
+        },
+        {
+            "role": "assistant",
+            "content": "<attempt_completion>\n<result>All done.</result>\n</attempt_completion>",
+        },
+        {
+            "role": "user",
+            "content": [
+                _text("[attempt_completion] Result:"),
+                _text("<feedback>\nmake it blue\n</feedback>"),
+            ],
+        },
+        {"role": "assistant", "content": "The tag `<read_file>` needs a path."},
+    ]
+    _write_history(_editor_tasks(home, "Code", CLINE_EXT), history)
+    (session,) = ClineExtractor().extract_sessions()
+    write = session.messages[1]
+    (call,) = write.tool_calls
+    assert write.content.startswith("Writing.\n[Tool: write_to_file]")
+    assert call["input"] == {"path": "a.html", "content": page}
+    assert (call["status"], call["id"]) == ("cancelled", None)
+    assert [(m.role, m.content) for m in session.messages[3:]] == [
+        (Role.ASSISTANT, "All done."),
+        (Role.USER, "make it blue"),
+        (Role.ASSISTANT, "The tag `<read_file>` needs a path."),
+    ]
+
+
+def test_project_from_environment_details(home):
+    env = "<environment_details>\n# Current Working Directory (/w/my (new) app) Files\na\n"
+    history = _basic_history()
+    history[0]["content"] = [_text("hello"), _text(f"{env}</environment_details>")]
+    _write_history(_editor_tasks(home, "Code", CLINE_EXT), history)
+    (session,) = ClineExtractor().extract_sessions()
+    assert session.project_path == "/w/my (new) app"
+
+
+def test_roo_error_json_and_condensed_history(home):
+    use = {"type": "tool_use", "name": "read_file", "input": {"path": "a", "api_key": "x"}}
+    history = [
+        {"role": "user", "content": "go", "ts": 1_740_000_000_000},
+        {"role": "assistant", "content": [{**use, "id": "a"}, {**use, "id": "b"}]},
+        {
+            "role": "user",
+            "content": [
+                {"type": "tool_result", "tool_use_id": "a", "content": '{"status": "error"}'},
+                {"type": "tool_result", "tool_use_id": "b", "content": '{"status": "denied"}'},
+            ],
+        },
+        {"role": "assistant", "content": [{**use, "id": "c"}], "reasoning_content": "why"},
+        {"role": "user", "content": "short version", "isSummary": True},
+    ]
+    _write_history(_editor_tasks(home, "Code", ROO_EXT), history)
+    (session,) = RooCodeExtractor().extract_sessions()
+    calls = [c for m in session.messages for c in m.tool_calls]
+    assert [c["status"] for c in calls] == ["failed", "cancelled", None]
+    assert calls[0]["input"] == {"path": "a"}
+    assert session.messages[-2].reasoning == "why"
+    assert session.messages[-1].kind == "compaction_summary"
+
+
+def test_sdk_session_folder(home):
+    """sdk/packages/core/docs/messages-contract-v1.md in cline/cline."""
+    folder = home / ".cline" / "data" / "sessions" / "s-1"
+    folder.mkdir(parents=True)
+    messages = [
+        {"id": "m1", "role": "user", "content": [_text("hello there")], "ts": 1_740_000_000_000},
+        {
+            "id": "m2",
+            "role": "assistant",
+            "content": [_text("hi")],
+            "ts": 1_740_000_060_000,
+            "modelInfo": {"id": "example-model", "provider": "example"},
+        },
+    ]
+    payload = {"version": 1, "sessionId": "s-1", "messages": messages}
+    (folder / "s-1.messages.json").write_text(json.dumps(payload), encoding="utf-8")
+    (folder / "s-1.json").write_text(json.dumps({"cwd": "/w/app"}), encoding="utf-8")
+    (session,) = ClineExtractor().extract_sessions()
+    assert (session.session_id, session.project_path) == ("s-1", "/w/app")
+    assert session.messages[1].model == "example-model"
+    assert (session.last_updated - session.created_at).total_seconds() == 60

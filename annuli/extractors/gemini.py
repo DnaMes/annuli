@@ -120,7 +120,7 @@ class GeminiCLIExtractor(BaseExtractor):
     # they always had (only sessions imported before are tagged, the index does not grow).
     # 4: subagent sessions under ``chats/<parent>/`` also carry ``parent_session_id`` and
     # ``relation="subagent"``.
-    PARSER_VERSION = 5
+    PARSER_VERSION = 6
     AUTOMATED_BYPASSES_PROMPT_FLOOR = False
 
     def __init__(self):
@@ -501,16 +501,22 @@ class GeminiCLIExtractor(BaseExtractor):
 
     @staticmethod
     def _result_text(result: Any) -> str:
-        """The text inside ``functionResponse`` parts; anything else stays JSON."""
+        """The text inside ``functionResponse`` parts; anything else stays JSON.
+
+        A response may hold ``output``, ``error`` or both, and media parts may follow it
+        (gemini-cli ``packages/core/src/utils/generateContentResponseUtilities.ts``).
+        """
         texts: List[str] = []
         for part in result if isinstance(result, list) else [result]:
             response = part.get("functionResponse") if isinstance(part, dict) else None
             body = response.get("response") if isinstance(response, dict) else None
-            text = (body.get("output") or body.get("error")) if isinstance(body, dict) else None
-            if not isinstance(text, str):
+            if not isinstance(body, dict):
+                continue
+            found = [body[key] for key in ("output", "error") if body.get(key)]
+            if not found or not all(isinstance(text, str) for text in found):
                 return json.dumps(result, ensure_ascii=False, default=str)
-            texts.append(text)
-        return "\n".join(texts)
+            texts += found
+        return "\n".join(texts) or json.dumps(result, ensure_ascii=False, default=str)
 
     @staticmethod
     def _format_tool_call(tc: Dict[str, Any]) -> str:
@@ -564,7 +570,8 @@ class GeminiCLIExtractor(BaseExtractor):
         reasoning = None
         if thoughts:
             reasoning = "\n\n".join(
-                f"**{t.get('subject', 'Thought')}**: {t.get('description', '')}" for t in thoughts
+                ": ".join(str(t[key]) for key in ("subject", "description") if t.get(key))
+                for t in thoughts
             )
 
         content = self._content_text(msg.get("content", ""))
@@ -593,10 +600,6 @@ class GeminiCLIExtractor(BaseExtractor):
         if raw_calls:
             rendered = "\n\n".join(self._format_tool_call(tc) for tc in raw_calls)
             content = f"{content}\n\n{rendered}" if content else rendered
-
-        # The page and the export fold ``reasoning``; appending it here showed it twice.
-        if reasoning and not content:
-            content = reasoning
 
         tokens = msg.get("tokens")
         msg_id = msg.get("id")

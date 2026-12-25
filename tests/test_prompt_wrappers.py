@@ -186,13 +186,14 @@ def test_codex_instructions_are_system_context(tmp_path, monkeypatch):
     assert (kind.kind, kind.label) == ("event", "System prompt")
 
 
-def test_cursor_transcript_gets_prompt_times_and_project(tmp_path, monkeypatch):
+@pytest.mark.parametrize("folder", ["/work/demo app", "/work/demo-app", "/work/demo-app (ready)"])
+def test_cursor_transcript_gets_prompt_times_and_project(tmp_path, monkeypatch, folder):
     monkeypatch.setenv("HOME", str(tmp_path))
     slug = tmp_path / ".cursor" / "projects" / "work-demo-app"
     transcript = slug / "agent-transcripts" / "abc" / "abc.jsonl"
     transcript.parent.mkdir(parents=True)
     (slug / "worker.log").write_text(
-        "[info] workspacePath=/work/other\n[info] workspacePath=/work/demo-app\n", encoding="utf-8"
+        f"[info] workspacePath=/work/other\n[info] workspacePath={folder}\n", encoding="utf-8"
     )
 
     def record(role: str, text: str) -> str:
@@ -212,7 +213,7 @@ def test_cursor_transcript_gets_prompt_times_and_project(tmp_path, monkeypatch):
 
     assert [m.timestamp for m in session.messages] == [local(7, 15), local(7, 15), local(7, 40)]
     assert session.created_at == local(7, 15)
-    assert session.project_path == "/work/demo-app"
+    assert session.project_path == folder.removesuffix(" (ready)")
     assert session.title == "please fix the login form"
     assert session.user_prompt_count == 1
 

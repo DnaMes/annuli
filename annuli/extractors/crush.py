@@ -38,6 +38,7 @@ from .sqlite_common import (
     table_columns,
     tool_result_status,
 )
+from .tool_records import OpenCalls, call_record, public_args
 
 logger = logging.getLogger(__name__)
 
@@ -71,7 +72,7 @@ class CrushExtractor(BaseExtractor):
     """Reads ``crush.db`` files listed in ``~/.local/share/crush/projects.json``."""
 
     tool = Tool.CRUSH
-    PARSER_VERSION = 2
+    PARSER_VERSION = 3
 
     def __init__(self, crush_share: Optional[Path] = None) -> None:
         self.crush_share = crush_share
@@ -337,7 +338,7 @@ class CrushExtractor(BaseExtractor):
             return []
 
         messages: List[UnifiedMessage] = []
-        pending_tools: Dict[str, Tuple[int, int]] = {}
+        calls = OpenCalls()
         fetched_bytes = 0
         unknown_types: Set[str] = set()
 
@@ -389,32 +390,9 @@ class CrushExtractor(BaseExtractor):
                 ts,
                 model if role_raw == "assistant" else None,
                 unknown_types,
+                calls,
             )
-            if parsed.main is not None:
-                if parsed.main.role == Role.ASSISTANT:
-                    idx = len(messages)
-                    messages.append(parsed.main)
-                    for call_id, event_idx in parsed.tool_call_ids:
-                        pending_tools[call_id] = (idx, event_idx)
-                else:
-                    messages.append(parsed.main)
-            messages.extend(parsed.extras)
-
-            for call_id, status, is_error in parsed.tool_updates:
-                entry = pending_tools.get(call_id)
-                if entry is None:
-                    continue
-                owner_idx, event_idx = entry
-                if owner_idx >= len(messages):
-                    continue
-                owner = messages[owner_idx]
-                if (
-                    owner.role == Role.ASSISTANT
-                    and owner.tool_events
-                    and event_idx < len(owner.tool_events)
-                ):
-                    owner.tool_events[event_idx]["status"] = status
-                    owner.tool_events[event_idx]["is_error"] = is_error
+            messages.extend(m for m in (parsed.main, *parsed.extras) if m is not None)
 
         for utype in unknown_types:
             self._count("records_unknown")
@@ -476,8 +454,6 @@ def _summary_text(parts: List[Any]) -> str:
 class _CrushParsed:
     main: Optional[UnifiedMessage] = None
     extras: List[UnifiedMessage] = field(default_factory=list)
-    tool_call_ids: List[Tuple[str, int]] = field(default_factory=list)
-    tool_updates: List[Tuple[str, str, bool]] = field(default_factory=list)
 
 
 def _parse_crush_parts(
@@ -486,13 +462,12 @@ def _parse_crush_parts(
     ts: datetime,
     model_name: Optional[str],
     unknown_types: Set[str],
+    calls: OpenCalls,
 ) -> _CrushParsed:
     text_parts: List[str] = []
     reasoning_parts: List[str] = []
-    tool_events: List[Dict[str, Any]] = []
+    tool_calls: List[Dict[str, Any]] = []
     extras: List[UnifiedMessage] = []
-    tool_call_ids: List[Tuple[str, int]] = []
-    tool_updates: List[Tuple[str, str, bool]] = []
 
     for part in parts:
         if not isinstance(part, dict):
@@ -526,37 +501,25 @@ def _parse_crush_parts(
             call_id = data.get("id")
             name = data.get("name") if isinstance(data.get("name"), str) else "tool"
             tool_input = data.get("input")
-            args_suffix = _crush_tool_input(tool_input)
-            text_parts.append(call_line(name, args_suffix))
-            event_idx = len(tool_events)
-            tool_events.append(
-                {
-                    "name": name,
-                    "status": "completed",
-                    "duration_ms": None,
-                    "is_error": False,
-                }
+            if isinstance(tool_input, str):
+                try:
+                    tool_input = json.loads(tool_input)
+                except (ValueError, RecursionError):
+                    tool_input = None  # may hold a truncated secret: render nothing
+            text_parts.append(
+                call_line(name, render_tool_arguments(tool_input, is_secret_field_name))
             )
-            if isinstance(call_id, str) and call_id:
-                tool_call_ids.append((call_id, event_idx))
+            tool_calls.append(calls.add(call_record(call_id, name, public_args(tool_input))))
         elif ptype == "tool_result":
             call_id = data.get("tool_call_id")
             content = data.get("content")
-            body = content if isinstance(content, str) else ""
+            body = cap_text(content, MAX_TOOL_OUTPUT_CHARS) if isinstance(content, str) else ""
+            # A denied, cancelled or interrupted call did not run to an error of its own.
+            stopped = data.get("outcome") in ("denied", "cancelled", "interrupted")
+            status = "cancelled" if stopped else tool_result_status(None, data.get("is_error"))[0]
+            result = calls.result_message(call_id, body, status, ts)
             if body:
-                extras.append(
-                    UnifiedMessage(
-                        role=Role.TOOL,
-                        content=cap_text(body, MAX_TOOL_OUTPUT_CHARS),
-                        timestamp=ts,
-                    )
-                )
-            status, is_error = tool_result_status(
-                "error" if data.get("is_error") in (True, 1) else "success",
-                data.get("is_error"),
-            )
-            if isinstance(call_id, str) and call_id:
-                tool_updates.append((call_id, status, is_error))
+                extras.append(result)
         elif ptype == "shell_command":
             command = data.get("command")
             cmd = command if isinstance(command, str) else ""
@@ -573,6 +536,17 @@ def _parse_crush_parts(
                     timestamp=ts,
                 )
             )
+        elif ptype == "sub_agent_report":
+            report = [data.get("label"), data.get("output")]
+            text = "\n".join(t for t in report if isinstance(t, str) and t)
+            if text:
+                extras.append(
+                    UnifiedMessage(
+                        role=Role.INFO,
+                        content=cap_text(text, MAX_TOOL_OUTPUT_CHARS),
+                        timestamp=ts,
+                    )
+                )
         elif ptype in _IGNORED_PART_TYPES:
             continue
         elif ptype not in unknown_types:
@@ -590,29 +564,17 @@ def _parse_crush_parts(
             content=cap_text(content, MAX_CONTENT_CHARS),
             timestamp=ts,
         )
-    elif role_raw == "assistant" and (content.strip() or reasoning or tool_events):
+    elif role_raw == "assistant" and (content.strip() or reasoning or tool_calls):
         main = UnifiedMessage(
             role=Role.ASSISTANT,
             content=cap_text(content, MAX_CONTENT_CHARS),
             timestamp=ts,
             reasoning=reasoning,
-            tool_events=tool_events,
+            tool_calls=tool_calls,
             model=model_name,
         )
 
     return _CrushParsed(
         main=main,
         extras=extras,
-        tool_call_ids=tool_call_ids,
-        tool_updates=tool_updates,
     )
-
-
-def _crush_tool_input(raw: Any) -> str:
-    if not isinstance(raw, str):
-        return render_tool_arguments(raw, is_secret_field_name)
-    try:
-        parsed = json.loads(raw)
-    except (json.JSONDecodeError, ValueError, TypeError, RecursionError):
-        return ""  # malformed input may hold a truncated secret: render nothing
-    return render_tool_arguments(parsed, is_secret_field_name)

@@ -491,7 +491,7 @@ def test_parse_session_reasoning_only_content(monkeypatch, tmp_path):
     sessions = list(extractor.extract_sessions())
     s = sessions[0]
     assistant_msgs = [m for m in s.messages if m.role == Role.ASSISTANT]
-    assert any("Analysis" in m.content for m in assistant_msgs)
+    assert any("Analysis" in m.reasoning and not m.content for m in assistant_msgs)
 
 
 def test_parse_session_reasoning_appended_to_content(monkeypatch, tmp_path):

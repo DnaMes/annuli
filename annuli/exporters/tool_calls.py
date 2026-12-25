@@ -156,6 +156,7 @@ def canonical_tool_calls(message: Any) -> List[CanonicalToolCall]:
                         "truncated",
                         "output_truncated",
                         "dropped",
+                        "infer_from_text",
                     }
                 },
             )

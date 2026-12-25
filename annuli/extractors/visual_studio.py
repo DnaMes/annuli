@@ -36,6 +36,8 @@ def _json_safe(value: Any) -> Any:
 class VisualStudioCopilotExtractor(BaseExtractor):
     """Discover project-local .vs histories without scanning entire volumes."""
 
+    PARSER_VERSION = 2
+
     @property
     def tool(self) -> Tool:
         return Tool.VISUAL_STUDIO_COPILOT
@@ -143,13 +145,19 @@ class VisualStudioCopilotExtractor(BaseExtractor):
             messages.append(self._message(record[0], record[1], created))
         if complete != len(data):
             raise ValueError("truncated MessagePack session")
+        # The header has the only times of the format. A copy or checkout changes the file time.
+        changed = header.get("TimeUpdated")
+        if isinstance(changed, msgpack.Timestamp):
+            updated = changed.to_datetime()
+        else:
+            updated = datetime.fromtimestamp(stat.st_mtime, timezone.utc)
         file_id = str(UUID(path.name))
         namespace = hashlib.sha256(str(path.parent.parent).encode()).hexdigest()[:16]
         return UnifiedSession(
             tool=self.tool,
             session_id=f"visual-studio:{namespace}:{file_id}",
             created_at=created,
-            last_updated=max(created, datetime.fromtimestamp(stat.st_mtime, timezone.utc)),
+            last_updated=max(created, updated),
             messages=messages,
             title=header.get("Name") if isinstance(header.get("Name"), str) else None,
             project_path=str(project),
