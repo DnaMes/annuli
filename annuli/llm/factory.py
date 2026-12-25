@@ -39,6 +39,21 @@ TIMEOUT_ENV_VAR = "ANNULI_LLM_TIMEOUT"
 _KNOWN_PROVIDERS = frozenset(PROVIDERS)
 
 
+def unavailable_hint(provider: str) -> str:
+    """What to do when ``provider`` reports itself unavailable: its own fix, not Gemini's."""
+    if provider == "ollama":
+        return "Start Ollama locally or choose another --provider."
+    if provider == "openai-compatible":
+        return "Set ANNULI_LLM_BASE_URL and ANNULI_LLM_MODEL (and ANNULI_LLM_API_KEY if required)."
+    if provider == "openrouter":
+        return "Set OPENROUTER_API_KEY."
+    if provider in ("claude-cli", "codex-cli", "gemini-cli"):
+        return "Ensure the CLI is installed and authenticated."
+    if provider == "gemini":
+        return "Set GEMINI_API_KEY or GOOGLE_API_KEY."
+    return "Check its configuration or choose another --provider."
+
+
 def _resolve_timeout(provider: str, kwargs: dict) -> dict:
     """Apply ``ANNULI_LLM_TIMEOUT`` and the hosted defaults to ``kwargs``.
 

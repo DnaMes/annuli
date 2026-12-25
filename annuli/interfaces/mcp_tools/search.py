@@ -20,7 +20,7 @@ from ...utils.datetime import (
 from ...utils.security import (
     validate_search_param,
     validate_search_query,
-    validate_session_id,
+    validate_thread_id,
     validate_tool_name,
 )
 from ...utils.tooling import normalize_tool_name
@@ -189,7 +189,7 @@ def register(server, deps: MCPToolDeps) -> None:
             return "Invalid tool parameter."
         if project_filter and not validate_search_param(project_filter):
             return "Invalid project parameter."
-        if thread_filter and not validate_session_id(thread_filter):
+        if thread_filter and not validate_thread_id(thread_filter):
             return "Invalid thread_id parameter."
 
         sessions = []

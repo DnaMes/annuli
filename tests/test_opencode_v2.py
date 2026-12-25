@@ -123,7 +123,7 @@ def _extract(db_path: Path, monkeypatch, tmp_path: Path) -> list:
 
 
 def test_parser_version_bumped():
-    assert OpenCodeExtractor.PARSER_VERSION == 3
+    assert OpenCodeExtractor.PARSER_VERSION == 4
 
 
 def test_v2_user_assistant_tools_ordered_by_seq(monkeypatch, tmp_path):

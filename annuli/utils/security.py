@@ -270,6 +270,15 @@ def validate_session_id(session_id: str, max_length: int = 256) -> bool:
     )
 
 
+# A thread is a project ("project:<hash>") or one session ("session:<start of its id>").
+_THREAD_RE = re.compile(r"^(?:project|session):[A-Za-z0-9_.:-]{1,128}$")
+
+
+def validate_thread_id(thread_id: str) -> bool:
+    """Thread ids as ``make_thread_id`` and the extractors write them, or a session-style id."""
+    return bool(thread_id) and bool(_THREAD_RE.match(thread_id) or validate_session_id(thread_id))
+
+
 def validate_search_param(param: str, max_length: int = 256) -> bool:
     """Validate search parameters (tool, project, etc)."""
     if not param:

@@ -19,6 +19,28 @@ The version is the single source of truth in `annuli/__init__.py`.
   same time does not fail.
 - Two exports or library builds running at once no longer fail over a shared temporary file, and
   `index.json` and `deleted_sessions.json` can always be read while they are being rewritten.
+- Thread pages open again: every real thread id (`project:…`, `session:…`) was rejected as
+  invalid by the web UI, the JSON API and the MCP tools `get_thread` and `search_history`.
+- The thread view prepares messages like the session page: Cursor, Antigravity and Codex
+  wrappers and instructions are folded, the outline lists what you asked, and all tools show
+  one clock.
+- OpenCode (file and older SQLite storage): text OpenCode adds to a prompt itself (attached
+  file content, reminders) no longer reads as your prompt; it is stored as context and folded.
+  These sessions are re-read by the next `annuli export --all`.
+- Context records an extractor marks as written by the harness show folded on the session
+  page instead of as Markdown, and a Codex thinking summary shows once instead of twice.
+- The HTML export folds system prompts, instructions and prompt wrappers as the session page
+  does, and its header line wraps instead of running out of the box.
+- MCP `get_session` and `get_session_messages` return the prompt without harness wrappers and
+  leave system prompts out; `context_omitted` names what was left out. The JSON API is unchanged.
+- Sessions list on wide screens: the filter row sits above the list again instead of sticking
+  to the bottom of the window over the sidebar and the status bar.
+- Dark theme: readable "You" badge, Resume button, context badge, outline times and
+  pending/cancelled/unmatched tool chips. The View button's label is centred.
+- With tools hidden, a step that only held tool cards no longer leaves an empty row.
+- A Cursor agent session opens live by reading only its own transcript file.
+- `annuli knowledge`, `format`, `summarize` and `analyze` name the fix for the provider that
+  is unavailable instead of always asking for a Gemini key.
 
 ## [2.6.0] - 2026-12-24
 

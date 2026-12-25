@@ -20,6 +20,7 @@ from annuli.interfaces import web as _web
 from annuli.utils.security import (
     validate_search_param,
     validate_session_id,
+    validate_thread_id,
     validate_tool_name,
 )
 from annuli.utils.text_processing import format_thinking
@@ -1309,7 +1310,7 @@ def threads():
 
 @bp.route("/thread/<thread_id>")
 def thread_detail(thread_id):
-    if not validate_session_id(thread_id):
+    if not validate_thread_id(thread_id):
         return "Invalid thread id", 400
 
     payload = build_thread_detail_payload(
@@ -1321,6 +1322,7 @@ def thread_detail(thread_id):
         get_style,
         noise_rules=_web.load_noise_rules(),
         sanitize_rendered_html_fn=sanitize_rendered_html,
+        format_thinking_fn=format_thinking,
     )
     if not payload["thread_timeline"]:
         return "Not found", 404

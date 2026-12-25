@@ -8,6 +8,10 @@ variant of the tool may store things differently, so if you use one of these too
 [open an issue](https://github.com/DnaMes/annuli/issues/new?template=session-looks-wrong.yml) with a small redacted sample when a page
 looks wrong.
 
+The thread view, the HTML export, the dark theme and narrow screens (390 and 768 px) were checked on
+2026-12-24 with invented fixtures for codex, cursor, antigravity, claude-code and opencode; not every tool
+was looked at in every one of them.
+
 All checks ran on Linux. The macOS and Windows storage locations of the real tools are not verified. The
 Markdown fixes for lists, headings and emphasis came out of the fixture check and apply to every tool; the
 pages of real claude-code, codex, cursor and antigravity sessions were looked at again after the Markdown
@@ -22,7 +26,7 @@ fixes on 2026-12-24; opencode and pi were not.
 | `vscode-copilot` | invented fixture | 2026-12-24 | readable with flaws | Only the text of an answer is imported: tool calls and thinking are missing. |
 | `visual-studio-copilot` | invented fixture | 2026-12-24 | readable with flaws | The history has no per-message times: every message shows the session start, and the duration runs to the file's last change. |
 | `copilot-cli` | invented fixture | 2026-12-24 | readable with flaws | Tool calls show without their output; thinking is not imported. |
-| `opencode` | real sessions | 2026-12-24 | readable | Needed the fixes under "Unreleased" in the changelog. |
+| `opencode` | real sessions | 2026-12-24 | readable | Needed the fixes under "Unreleased" in the changelog. Synthetic text parts of the file storage are folded as context since 2026-12-24, checked with the fixture only. |
 | `antigravity` | real sessions | 2026-12-24 | readable | Needed the fixes under "Unreleased" in the changelog. |
 | `aider` | invented fixture | 2026-12-24 | readable | Aider's `>` lines show as "Tool result" cards without a tool name; all messages carry the session start time. |
 | `pi` | real sessions | 2026-12-24 | readable | Needed the fixes under "Unreleased" in the changelog. |
