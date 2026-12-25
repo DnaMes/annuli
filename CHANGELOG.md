@@ -5,6 +5,21 @@ The version is the single source of truth in `annuli/__init__.py`.
 
 ## [Unreleased]
 
+### Fixed
+
+- The first start is safe when the web UI, the CLI, the worker and the MCP server open a new or
+  outdated archive at the same moment. The store is created or upgraded once, in one step; before,
+  some requests failed with `UNIQUE constraint failed: schema_version.version`,
+  `duplicate column name` or `database is locked` (#223).
+- Parallel first page loads build the index once instead of once per request, and the dashboard no
+  longer answers with an error when that build fails.
+- The dashboard and the session list no longer look empty while the first index is being built, or
+  when a memory was saved before any session was indexed.
+- An index build no longer locks `index.sqlite` while it reads the sessions, so a second build at the
+  same time does not fail.
+- Two exports or library builds running at once no longer fail over a shared temporary file, and
+  `index.json` and `deleted_sessions.json` can always be read while they are being rewritten.
+
 ## [2.6.0] - 2026-12-24
 
 ### Added
