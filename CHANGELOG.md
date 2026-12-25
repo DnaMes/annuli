@@ -11,6 +11,8 @@ The version is the single source of truth in `annuli/__init__.py`.
   events to Microsoft, although docs/PRIVACY.md said nothing phones home. Annuli now switches this
   off (`ORT_DISABLE_TELEMETRY=1`) before the library can load; a value you set yourself is kept.
   [docs/PRIVACY.md](docs/PRIVACY.md) says what was sent and which files are left over.
+- The embedding model is stored in `~/.cache/annuli/fastembed` instead of the shared temp directory,
+  so it is downloaded once more. `FASTEMBED_CACHE_PATH` still overrides the place.
 
 ## [2.6.0] - 2026-12-24
 

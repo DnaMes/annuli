@@ -184,3 +184,17 @@ def test_warmup_layer_supports_offline_embed(tmp_path, monkeypatch):
         "container would silently fall back to FTS (#101)"
     )
     assert len(offline_vec) == emb.EMBEDDING_DIM
+
+
+def test_model_cache_defaults_to_a_private_user_directory(tmp_path, monkeypatch):
+    import annuli.storage.embeddings as emb
+
+    monkeypatch.delenv("FASTEMBED_CACHE_PATH", raising=False)
+    monkeypatch.delenv("XDG_CACHE_HOME", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    cache = emb._model_cache_dir()
+    assert cache == tmp_path / ".cache" / "annuli" / "fastembed"
+    assert cache.stat().st_mode & 0o077 == 0
+
+    monkeypatch.setenv("FASTEMBED_CACHE_PATH", str(tmp_path / "own"))
+    assert emb._model_cache_dir() == tmp_path / "own"
