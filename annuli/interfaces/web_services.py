@@ -17,6 +17,7 @@ from annuli.formatting.turns import (
 from annuli.utils.formatting import format_message as format_message_with_rules
 from annuli.utils.injected import classify_injected_display as _classify_injected_display
 from annuli.utils.injected import first_words_title, split_injected
+from annuli.utils.security import quote_for_shell
 from annuli.utils.text_processing import format_tool_result, strip_ansi
 from annuli.utils.tool_text import iter_calls, join_call_args
 
@@ -827,7 +828,7 @@ def build_thread_detail_payload(
                     }
                 )
 
-    continue_cmd = f"annuli-session switch gemini --thread-id {thread_id}"
+    continue_cmd = f"annuli-session switch gemini --thread-id {quote_for_shell(thread_id)}"
     thread_meta = {
         "session_count": session_count,
         "message_count": len(messages),

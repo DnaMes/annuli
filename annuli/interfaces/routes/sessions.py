@@ -18,6 +18,7 @@ from flask import Blueprint, Response, g, has_request_context, jsonify, redirect
 
 from annuli.interfaces import web as _web
 from annuli.utils.security import (
+    quote_for_shell,
     validate_search_param,
     validate_session_id,
     validate_tool_name,
@@ -1172,9 +1173,9 @@ def api_session_resume(session_id):
     project_path = str(session_meta.get("project") or "").strip()
 
     if tool == "claude-code":
-        command = f"claude --resume {session_id}"
+        command = f"claude --resume {quote_for_shell(session_id)}"
         if project_path:
-            command = f"cd {project_path} && {command}"
+            command = f"cd {quote_for_shell(project_path)} && {command}"
         return jsonify(
             {
                 "supported": True,
@@ -1184,9 +1185,9 @@ def api_session_resume(session_id):
             }
         )
     elif tool == "opencode":
-        command = f"opencode --resume {session_id}"
+        command = f"opencode --resume {quote_for_shell(session_id)}"
         if project_path:
-            command = f"cd {project_path} && {command}"
+            command = f"cd {quote_for_shell(project_path)} && {command}"
         return jsonify(
             {
                 "supported": True,

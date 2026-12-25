@@ -18,6 +18,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 
 from annuli.extractors.factory import get_all_extractors
 from annuli.utils.formatting import escape_snippet_html
+from annuli.utils.security import quote_for_shell
 from annuli.utils.text_processing import format_thinking
 
 from ..services.extraction import find_live_session
@@ -330,6 +331,7 @@ def _template_env():
         autoescape=True,
     )
     env.filters["urlpath"] = lambda value: quote(str(value or ""), safe="")
+    env.filters["quote_for_shell"] = quote_for_shell
     env.filters["snippet_html"] = escape_snippet_html
     env.filters["markdown_safe"] = _markdown_safe
     return env

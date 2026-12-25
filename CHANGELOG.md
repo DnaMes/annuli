@@ -16,6 +16,9 @@ The version is the single source of truth in `annuli/__init__.py`.
 - Export and Delete in the web UI only ever touch a session's Markdown export. A path stored with a
   session can no longer make them serve or remove another file of the data directory, and
   `annuli bundle import` drops export paths that do not name the session's own export.
+- Commands the web UI offers for copying (Resume, Copy Continue, the summary hint) quote every stored
+  value, which also makes them work for project paths with spaces. Session ids that start with `-`
+  are rejected.
 
 ## [2.6.0] - 2026-12-24
 

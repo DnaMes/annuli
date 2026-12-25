@@ -32,6 +32,7 @@ Usage:
 import argparse
 import json
 import os
+import shlex
 import shutil
 import sqlite3
 import subprocess
@@ -1599,7 +1600,7 @@ def cmd_run(args):
     if tool_args[:1] == ["--"]:
         tool_args = tool_args[1:]
     cmd = [executable] + tool_args
-    print(f"Running: {' '.join(cmd)}")
+    print(f"Running: {shlex.join(cmd)}")
 
     output_dir = Path(args.output_dir).expanduser()
     # Raw transcripts: private directory, and 0600 logs from the first byte.
