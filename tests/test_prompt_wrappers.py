@@ -378,3 +378,30 @@ def test_mcp_messages_carry_the_prompt_not_the_harness_text():
     (prompt,) = serialize_live_session(cursor, include_messages=True, for_agent=True)["messages"]
     assert prompt["content"] == "please fix the login form"
     assert prompt["context_omitted"] == "Attached context"
+
+
+def test_cursor_direct_lookup_reads_one_transcript(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+
+    def record(role: str, text: str) -> str:
+        return json.dumps({"role": role, "message": {"content": [{"type": "text", "text": text}]}})
+
+    for slug, session_id, prompt in (
+        ("work-a", "one", "add a dark theme"),
+        ("work-a", "shared", "first"),
+        ("work-b", "shared", "second"),
+    ):
+        path = (
+            tmp_path / ".cursor" / "projects" / slug / "agent-transcripts" / f"{session_id}.jsonl"
+        )
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            "\n".join(record("user", f"{prompt} {n}") for n in range(3)), encoding="utf-8"
+        )
+
+    session = CursorExtractor().find_session_by_id("one")
+    assert session is not None and session.title == "add a dark theme 0"
+    assert session.parser_version == CursorExtractor.PARSER_VERSION
+    assert CursorExtractor().find_session_by_id("shared") is None  # ambiguous: full scan decides
+    assert CursorExtractor().find_session_by_id("work-b:shared").title == "second 0"
+    assert CursorExtractor().find_session_by_id("missing") is None

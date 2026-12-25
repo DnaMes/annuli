@@ -26,6 +26,7 @@ The version is the single source of truth in `annuli/__init__.py`.
 - Dark theme: readable "You" badge, Resume button, context badge, outline times and
   pending/cancelled/unmatched tool chips. The View button's label is centred.
 - With tools hidden, a step that only held tool cards no longer leaves an empty row.
+- A Cursor agent session opens live by reading only its own transcript file.
 - `annuli knowledge`, `format`, `summarize` and `analyze` name the fix for the provider that
   is unavailable instead of always asking for a Gemini key.
 
