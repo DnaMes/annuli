@@ -85,6 +85,7 @@ def test_public_origin_host_counts_as_allowed(client, monkeypatch):
 
 def test_bind_host_counts_as_allowed(client, monkeypatch):
     monkeypatch.setattr(web, "_BIND_HOST", "10.1.2.3")
+    monkeypatch.setenv("ANNULI_WEB_INSECURE", "1")
     assert client.get("/api/health", headers={"Host": "10.1.2.3"}).status_code == 200
     assert client.get("/api/health", headers={"Host": "10.1.2.4"}).status_code == 400
 
@@ -257,7 +258,7 @@ def test_get_with_foreign_origin_is_not_blocked(client):
 
 
 # ---------------------------------------------------------------------------
-# Non-loopback bind warning (annuli-web has no authentication)
+# Non-loopback bind warning (ANNULI_WEB_INSECURE=1 without origin hardening)
 # ---------------------------------------------------------------------------
 
 
@@ -284,6 +285,7 @@ def test_cli_stays_quiet_with_hardening_or_loopback(capsys, monkeypatch):
 
 
 def test_cli_warns_at_startup_via_main(capsys, monkeypatch):
+    monkeypatch.setenv("ANNULI_WEB_INSECURE", "1")
     monkeypatch.delenv("ANNULI_PUBLIC_ORIGINS", raising=False)
     monkeypatch.delenv("ANNULI_ALLOWED_HOSTS", raising=False)
     started: dict[str, object] = {}

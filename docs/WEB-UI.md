@@ -38,6 +38,29 @@ The official Docker image (`Dockerfile`) uses the following command:
 gunicorn --workers 1 --threads 8 --bind 0.0.0.0:5000 --access-logfile - --error-logfile - annuli.interfaces.web:app
 ```
 
+The image sets `ANNULI_WEB_HOST=0.0.0.0`, so it needs an access token unless you tell it that
+its port is published on loopback only. `docker-compose.yml` does that for you.
+
+### Access token
+
+On a loopback address the UI needs no token. On any other address `annuli-web` refuses to start
+without one, and under gunicorn every request gets HTTP 503 with the reason.
+
+```bash
+export ANNULI_WEB_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+annuli-web --host 0.0.0.0
+```
+
+- A browser asks for a user name and password: any user name, the token as password. Scripts send
+  `Authorization: Bearer <token>`.
+- Once set, the token is required on loopback too, on every route except `/api/health`.
+- `ANNULI_WEB_TOKEN_FILE` reads the token from a file and wins over `ANNULI_WEB_TOKEN`.
+- The token travels in clear text over plain HTTP. Put TLS in front, or use an SSH tunnel.
+- `ANNULI_WEB_INSECURE=1` serves without a token. Use it only when your own reverse proxy
+  authenticates every request and nothing else can reach the port.
+- Under gunicorn, Annuli judges by `ANNULI_WEB_HOST`, else by the socket address. Behind a proxy on
+  the same machine, keep both on loopback and let the proxy authenticate.
+
 ## Pages
 
 The rules a reader can rely on — roles, states, typography, keyboard, focus, live
@@ -252,10 +275,8 @@ Both endpoints bypass rate limiting.
 
 The security model is based directly on the application implementation:
 
-- **No built-in login**: A search across interface modules (`grep -rn -i "login\|basic_auth\|authenticate\|password" annuli/interfaces/web*.py`) yields only one match:
-  `annuli/interfaces/web_utils.py:152: if parsed.username is not None or parsed.password is not None:`
-  This check ensures that configured origins reject embedded credentials. The web interface has no user authentication, login screens, or basic auth checks. See the [Security Policy](../SECURITY.md).
-- **Loopback binding by default**: The application binds strictly to `127.0.0.1` out of the box. Exposing the web UI outside the local machine requires placing it behind a reverse proxy (e.g. Caddy, Nginx, or Traefik) that enforces authentication (such as Basic Auth, OAuth2/OIDC, or mTLS) and handles TLS.
+- **Loopback binding by default**: The application binds to `127.0.0.1` and asks for no login there.
+- **Access token elsewhere**: On any other address it serves only with an [access token](#access-token). There are no user accounts and no TLS; put a reverse proxy (e.g. Caddy, Nginx, or Traefik) with TLS in front. See the [Security Policy](../SECURITY.md).
 - **Origin checks**: Every mutating request (`POST`, `PUT`, `PATCH`, `DELETE`) that carries an `Origin` header is validated before it reaches a route.
   - The origin must match the request's own `scheme://host[:port]`. Scheme, host, and port are compared.
   - Ports in Host and Origin values must be ASCII digits in 1..65535; a value with no port or outside that range (`0`, `65536`, a non-ASCII digit string) is malformed.
@@ -263,7 +284,7 @@ The security model is based directly on the application implementation:
   - A malformed or disallowed origin receives HTTP 403. A request without an `Origin` header is not rejected by this check.
   - Without `TRUSTED_PROXY`, forwarded headers are not processed. This prevents forwarded-header spoofing.
 - **Host header check**: Every request is validated against a `Host` allowlist before it reaches a route. A disallowed or malformed `Host` receives HTTP 400 (`Bad Host header`). The allowlist contains `localhost`, `127.0.0.1`, `[::1]`, the bind host (`--host` or `ANNULI_WEB_HOST`), and the host of every `ANNULI_PUBLIC_ORIGINS` entry. Add extra hosts with `ANNULI_ALLOWED_HOSTS` (comma-separated `host[:port]` entries). An entry without a port matches any port. The literal `*` disables Host validation and logs a warning.
-- **Non-loopback bind warning**: `annuli-web` prints a warning to stderr when bound to a non-loopback host without `ANNULI_ALLOWED_HOSTS` or `ANNULI_PUBLIC_ORIGINS`.
+- **Non-loopback bind warning**: With `ANNULI_WEB_INSECURE=1`, `annuli-web` prints a warning to stderr when bound to a non-loopback host without `ANNULI_ALLOWED_HOSTS` or `ANNULI_PUBLIC_ORIGINS`.
 - **Rate limiting**: Enforced in `prepare_request_context_and_limit()` in `annuli/interfaces/web.py` using logic from `annuli/interfaces/web_utils.py`.
   - All `/api/*` endpoints are rate limited, except `/api/build-info`, `/api/health`, `/api/ready`, and `/api/live`.
   - Rate limit thresholds per 60-second window (`ANNULI_RATE_LIMIT_WINDOW_SECONDS`):

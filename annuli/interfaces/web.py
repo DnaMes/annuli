@@ -52,6 +52,7 @@ from .web_audit import (
 from .web_audit import (
     _new_tool_audit_row as _new_tool_audit_row,
 )
+from .web_auth import exposure_error, reject_unauthenticated
 from .web_data import (
     DELETED_SESSIONS_PATH,
     INDEX_PATH,
@@ -530,6 +531,9 @@ def prepare_request_context_and_limit() -> Optional[Response]:
             mimetype="text/plain",
         )
 
+    if (denied := reject_unauthenticated(_BIND_HOST)) is not None:
+        return denied
+
     # Mutating requests: when an Origin header is present it must spell this
     # request's own scheme://host[:port] or a configured public origin exactly
     # — a loopback Origin on a different port is cross-origin like any other
@@ -690,6 +694,8 @@ def rules():
 
 def start_web_ui(port=5000, host="127.0.0.1", debug=False):
     global _BIND_HOST
+    if (error := exposure_error(host, debug)) is not None:
+        raise ValueError(error)
     _BIND_HOST = host
     clear_index_cache()
     clear_sessions_cache()

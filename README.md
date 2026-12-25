@@ -81,7 +81,7 @@ tools, and the AI analysis commands (`analyze`, `knowledge`, `improve`, `summari
 `format`).
 
 The Docker setup (`docker compose up -d`) was built, started, written to, restarted and read
-back on one Linux host; the image has no built-in login. The log is in
+back on one Linux host; on a network the image serves nothing until you set `ANNULI_WEB_TOKEN`. The log is in
 [docs/DOCKER.md](docs/DOCKER.md).
 
 ## Supported platforms
@@ -174,8 +174,9 @@ one card per agent turn, with its steps and tool calls inside. The Markdown
 export (`annuli library`) uses the same turn layout, so an exported session
 follows the same turn structure as the session view.
 
-The bind is loopback only and the UI has no login. Any other exposure needs a
-reverse proxy that enforces authentication and TLS. The Docker stack publishes the
+On the default loopback bind the UI asks for no login. On any other address it serves only
+with an access token (`ANNULI_WEB_TOKEN`), and you should put a reverse proxy with TLS in
+front ([docs/WEB-UI.md](docs/WEB-UI.md#access-token)). The Docker stack publishes the
 same UI on `${ANNULI_BIND:-127.0.0.1}:${ANNULI_PORT:-5000}`.
 
 The `Host` header is checked on every request: it must name `localhost`,
@@ -315,8 +316,8 @@ the same data volume as `annuli-app`.
   AI tool directories read-only.
 - **Reverse proxy:** the only Traefik config is `docker-compose.traefik.example.yml`. It
   needs `docker network create traefik_local`, your hostname in the router rule and
-  `ANNULI_PUBLIC_ORIGINS` (both set in that file), and an auth middleware, because Annuli has
-  no login. The base file still publishes the port on loopback, which skips the proxy.
+  `ANNULI_PUBLIC_ORIGINS` (both set in that file), and `ANNULI_WEB_TOKEN`, or
+  `ANNULI_WEB_INSECURE=1` when a middleware of yours already authenticates. The base file still publishes the port on loopback, which skips the proxy.
 - **Secret key:** set `FLASK_SECRET_KEY` in `.env`, so sessions survive a restart.
 
 Details, upgrade and backup: [docs/DOCKER.md](docs/DOCKER.md).

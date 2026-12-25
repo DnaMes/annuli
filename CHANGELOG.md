@@ -27,6 +27,13 @@ The version is the single source of truth in `annuli/__init__.py`.
 - `annuli-mcp --http` answers at its `--timeout` also when a tool call is blocked in a long query;
   malformed or absurdly nested requests get a JSON-RPC or HTTP 400 error instead of a 500, and the
   web UI refuses request bodies above 4 MiB.
+- **Behaviour change:** the web UI no longer serves a non-loopback address without protection. Set
+  `ANNULI_WEB_TOKEN` (browsers ask for it as the password), or `ANNULI_WEB_INSECURE=1` when your own
+  reverse proxy authenticates every request; otherwise `annuli-web` refuses to start and the Docker
+  image answers 503 with the reason. This affects `annuli-web --host 0.0.0.0`, gunicorn on such an
+  address, `docker run` of the image, `ANNULI_BIND` other than loopback and the Traefik example. The
+  default start and `docker compose up -d` work as before.
+  See [docs/WEB-UI.md](docs/WEB-UI.md#access-token).
 - Memories that arrive with `annuli bundle import` wait as candidates until you accept them with
   `annuli memory review`; before, agents recalled them at once. Memories your store already holds
   keep their status, and `annuli memory add` and MCP `memory_write` work as before.

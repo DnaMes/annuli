@@ -9,7 +9,8 @@ services:
     container_name: annuli-app
     restart: unless-stopped
     ports:
-      # Loopback by default. Set ANNULI_BIND=0.0.0.0 only if you intentionally expose the host.
+      # Loopback by default. Set ANNULI_BIND=0.0.0.0 only if you intentionally expose the host;
+      # the app then answers only with ANNULI_WEB_TOKEN set.
       # ANNULI_PORT changes the host port when 5000 is taken (for example by macOS AirPlay).
       - "${ANNULI_BIND:-${LORE_BIND:-127.0.0.1}}:${ANNULI_PORT:-${LORE_PORT:-5000}}:5000"
     volumes:
@@ -21,6 +22,11 @@ services:
       # Set a stable secret so sessions survive restarts:
       # python -c "import secrets; print(secrets.token_hex(32))"
       - FLASK_SECRET_KEY=${FLASK_SECRET_KEY:-}
+      # Address the port is published on. Anything but loopback needs ANNULI_WEB_TOKEN, or
+      # ANNULI_WEB_INSECURE=1 when your own reverse proxy authenticates every request.
+      - ANNULI_WEB_HOST=${ANNULI_BIND:-${LORE_BIND:-127.0.0.1}}
+      - ANNULI_WEB_TOKEN=${ANNULI_WEB_TOKEN:-}
+      - ANNULI_WEB_INSECURE=${ANNULI_WEB_INSECURE:-}
       - TRUSTED_PROXY=${TRUSTED_PROXY:-}
       - ANNULI_PUBLIC_ORIGINS=${ANNULI_PUBLIC_ORIGINS:-${LORE_PUBLIC_ORIGINS:-}}
       - ANNULI_ALLOWED_HOSTS=${ANNULI_ALLOWED_HOSTS:-${LORE_ALLOWED_HOSTS:-}}

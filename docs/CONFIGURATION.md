@@ -24,6 +24,9 @@ Defaults below are taken from the code. Where a default depends on the call site
 | Name | Default | Purpose | Read in |
 | --- | --- | --- | --- |
 | ANNULI_WEB_HOST | 127.0.0.1 | Bind host for the web UI. A CLI flag overrides it. | annuli/cli/web.py |
+| ANNULI_WEB_TOKEN | unset | Access token of the web UI. Required on a non-loopback address, enforced everywhere once set. See [WEB-UI.md](./WEB-UI.md#access-token). | annuli/interfaces/web_auth.py |
+| ANNULI_WEB_TOKEN_FILE | unset | File that holds the access token; wins over `ANNULI_WEB_TOKEN`. | annuli/interfaces/web_auth.py |
+| ANNULI_WEB_INSECURE | off | `1` serves a non-loopback address without a token. Only for setups where your own reverse proxy authenticates every request. | annuli/interfaces/web_auth.py |
 | ANNULI_WEB_PORT | 5000 | Bind port for the web UI. A CLI flag overrides it. | annuli/cli/web.py |
 | ANNULI_WEB_DEBUG | off | Runs Flask in debug mode only when set to `true`. A CLI flag overrides it. | annuli/cli/web.py |
 | ANNULI_PUBLIC_ORIGINS | empty (none) | Comma-separated public origins in `scheme://host[:port]` form. Their hosts join the Host allowlist. With `TRUSTED_PROXY` set, they are also accepted as origins for mutating requests. Malformed entries are dropped with a warning. | annuli/interfaces/web_utils.py, annuli/interfaces/web.py |
@@ -135,7 +138,7 @@ These are read by `docker-compose.yml` and `docker-compose.sources.yml` for vari
 
 | Name | Default | Purpose | Read in |
 | --- | --- | --- | --- |
-| ANNULI_BIND | 127.0.0.1 | Host address for the published web port. `0.0.0.0` exposes the UI on every host interface; there is no login. | docker-compose.yml |
+| ANNULI_BIND | 127.0.0.1 | Host address for the published web port. `0.0.0.0` exposes the UI on every host interface; the app then needs `ANNULI_WEB_TOKEN`. | docker-compose.yml |
 | ANNULI_PORT | 5000 | Host port for the published web port. The container always listens on 5000. Change it when 5000 is taken, for example by macOS AirPlay. | docker-compose.yml |
 | ANNULI_DATA_DIR | unset: named volume `annuli-data` | Host directory bind-mounted at `/home/ai/.annuli`. Must be writable by the container user (UID 10001, or `ANNULI_UID` with the sources overlay). With the sources overlay the default is `./annuli-data`. | docker-compose.yml, docker-compose.sources.yml |
 | ANNULI_UID | 10001 | User id the app container runs as. Only the sources overlay reads it. Export `ANNULI_UID=$(id -u)` so the container can read your `0700` history directories. | docker-compose.sources.yml |

@@ -66,8 +66,10 @@ class MCPHTTPConfigError(ValueError):
     """A configuration that must not start the transport (exposure, bad path)."""
 
 
-def resolve_http_token(token_file: Optional[str] = None) -> Optional[str]:
-    """Bearer token from ``--token-file`` (wins) or ``ANNULI_MCP_HTTP_TOKEN``.
+def resolve_http_token(
+    token_file: Optional[str] = None, env: str = MCP_HTTP_TOKEN_ENV
+) -> Optional[str]:
+    """Bearer token from ``--token-file`` (wins) or the variable ``env``.
 
     ``None`` means no token is configured, which only a loopback bind allows.
     The value is never logged; an unreadable or empty token file is a
@@ -84,7 +86,7 @@ def resolve_http_token(token_file: Optional[str] = None) -> Optional[str]:
         if not token:
             raise MCPHTTPConfigError(f"token file {path} is empty")
         return token
-    token = (os.environ.get(MCP_HTTP_TOKEN_ENV) or "").strip()
+    token = (os.environ.get(env) or "").strip()
     return token or None
 
 

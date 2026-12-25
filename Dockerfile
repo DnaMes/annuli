@@ -65,6 +65,9 @@ ENV FASTEMBED_CACHE_PATH=/opt/fastembed-cache
 # ONNX Runtime uploads usage events unless this is set.
 ENV ORT_DISABLE_TELEMETRY=1
 ENV HOME=/home/ai
+# The container answers on every interface, so it needs ANNULI_WEB_TOKEN. Set this to
+# 127.0.0.1 only when the port is published on loopback (docker-compose.yml does).
+ENV ANNULI_WEB_HOST=0.0.0.0
 
 USER ai
 

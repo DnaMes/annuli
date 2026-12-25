@@ -7,12 +7,17 @@
 # Replace annuli.example.com with your hostname. TRUSTED_PROXY=1 makes Annuli trust
 # X-Forwarded-* headers from the proxy; ANNULI_PUBLIC_ORIGINS tells it which public
 # origin (and therefore Host header) is legitimate, otherwise it answers 400.
-# Annuli has no login: add an auth middleware (e.g. basic auth) to the router below.
+# The proxy makes the UI reachable from other machines, so Annuli asks for ANNULI_WEB_TOKEN
+# (set it in .env). If an auth middleware on the router below already authenticates every
+# request, set ANNULI_WEB_INSECURE=1 in .env instead.
 services:
   app:
     # Present so `docker compose -f docker-compose.traefik.example.yml config` validates alone.
     build: .
     environment:
+      - ANNULI_WEB_HOST=0.0.0.0
+      - ANNULI_WEB_TOKEN=${ANNULI_WEB_TOKEN:-}
+      - ANNULI_WEB_INSECURE=${ANNULI_WEB_INSECURE:-}
       - TRUSTED_PROXY=1
       - ANNULI_PUBLIC_ORIGINS=https://annuli.example.com
     networks:
