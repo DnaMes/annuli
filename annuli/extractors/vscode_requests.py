@@ -318,6 +318,35 @@ class _Answer:
         self._reset()
 
 
+# The other part kinds VS Code saves: they draw the chat (progress, undo stops, edit previews)
+# and hold no words of the answer. From chatModel.ts and chatService.ts in microsoft/vscode.
+_DISPLAY_KINDS = frozenset(
+    "autoModeResolution changesSummary clearToPreviousToolInvocation codeblockUri command"
+    " confirmation elicitation elicitationSerialized extensions externalEdit externalEdits hook"
+    " info mcpServersStarting multiDiffData notebookEditGroup planReview prepareToolInvocation"
+    " progressMessage progressTask progressTaskSerialized pullRequest questionCarousel"
+    " systemNotification textEditGroup treeData undoStop warning workspaceEdit".split()
+)
+_READ_KINDS = frozenset(
+    [None, "inlineReference", "markdownContent", "markdownVuln", "thinking"]
+    + ["toolInvocationSerialized"]
+)
+
+
+def _response_parts(request: Dict[str, Any]) -> List[Dict[str, Any]]:
+    response = request.get("response")
+    return _parts(request.get("responseParts") if response is None else response)
+
+
+def unknown_parts(request: Dict[str, Any]) -> int:
+    """How many answer parts have a kind this module neither reads nor skips on purpose."""
+    kinds = [part.get("kind") for part in _response_parts(request)]
+    return sum(
+        not isinstance(kind, (str, type(None))) or kind not in _READ_KINDS | _DISPLAY_KINDS
+        for kind in kinds
+    )
+
+
 def request_messages(request: Dict[str, Any], fallback: datetime) -> List[UnifiedMessage]:
     """The prompt and the answer of one request, tool calls and thinking included."""
     asked = epoch_ms(request.get("timestamp")) or fallback
@@ -338,8 +367,7 @@ def request_messages(request: Dict[str, Any], fallback: datetime) -> List[Unifie
             )
         )
 
-    response = request.get("response")
-    parts = _parts(request.get("responseParts") if response is None else response)
+    parts = _response_parts(request)
     model = request.get("modelId")
     answer = _Answer(model if isinstance(model, str) else None, asked)
     tools = [part for part in parts if part.get("kind") == "toolInvocationSerialized"]
@@ -359,7 +387,7 @@ def request_messages(request: Dict[str, Any], fallback: datetime) -> List[Unifie
             # Fences around an applied edit, which is a part of its own, would show empty.
             if text and set(text.strip()) != {"`"}:
                 answer.text(text)
-        # Every other kind draws the chat itself (progress, undo stops, edit previews).
+        # Every other kind is display only or counted by unknown_parts().
     state = request.get("modelState")
     answer.flush(epoch_ms(state.get("completedAt")) if isinstance(state, dict) else None)
 

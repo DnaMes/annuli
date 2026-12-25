@@ -9,7 +9,7 @@ from ..core.models import Tool, UnifiedSession
 from ..utils.home_discovery import discover_home_marker_paths
 from ..utils.paths import make_thread_id
 from .base import BaseExtractor
-from .vscode_requests import epoch_ms, replay, request_messages
+from .vscode_requests import epoch_ms, replay, request_messages, unknown_parts
 
 logger = logging.getLogger(__name__)
 
@@ -115,10 +115,8 @@ class VSCodeCopilotExtractor(BaseExtractor):
         with open(path, "r", encoding="utf-8", errors="replace") as f:
             if path.suffix == ".jsonl":
                 data, unknown = replay(f)
-                if unknown:
-                    self._count("records_unknown", unknown)
             else:
-                data = json.load(f)
+                data, unknown = json.load(f), 0
 
         created_at = epoch_ms(data.get("creationDate"))
         fallback = created_at or datetime.fromtimestamp(path.stat().st_mtime)
@@ -126,6 +124,9 @@ class VSCodeCopilotExtractor(BaseExtractor):
         for request in data.get("requests") or []:
             if isinstance(request, dict):
                 messages.extend(request_messages(request, fallback))
+                unknown += unknown_parts(request)
+        if unknown:
+            self._count("records_unknown", unknown)
 
         times = [message.timestamp for message in messages] or [fallback]
         session_id = data.get("sessionId") if path.suffix == ".jsonl" else None

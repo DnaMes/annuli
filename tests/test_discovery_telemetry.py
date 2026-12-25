@@ -349,7 +349,8 @@ def test_vscode_counts_each_unknown_record_once(home):
         {"kind": 0, "v": {"sessionId": "s1", "creationDate": 1_700_000_000_000}},
         {"kind": 9, "v": [{"kind": "other"}]},  # one unknown line, its parts are not walked
         {"kind": 2, "v": [{"requestId": "r1", "message": {"text": "hello there"}}]},
-        {"kind": 2, "v": [{"kind": "toolInvocation"}, {"kind": "inlineReference"}]},  # two parts
+        # Of these parts only the first is unknown; the second is display only.
+        {"kind": 2, "v": [{"kind": "futurePart"}, {"kind": "undoStop"}]},
         {"kind": 1, "k": ["x"], "v": 1},
     ]
     (chats / "s1.jsonl").write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
@@ -359,7 +360,7 @@ def test_vscode_counts_each_unknown_record_once(home):
 
     assert extractor.discovery["files_matched"] == 1
     assert extractor.discovery["files_parsed"] == 1
-    assert extractor.discovery["records_unknown"] == 3
+    assert extractor.discovery["records_unknown"] == 2
 
 
 def test_every_extractor_describes_its_sources_without_the_home_directory(home):
