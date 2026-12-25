@@ -127,6 +127,7 @@
         .toc-item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; width: 100%; padding: 6px 10px; border-radius: 8px; color: #0c0c10; border: 1px solid transparent; transition: all 0.15s ease; text-decoration: none; }
         .toc-item-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; letter-spacing: -0.01em; color: #34343c; }
         .toc-item-meta { font-size: 11px; font-family: "SF Mono", Menlo, monospace; color: #5b6573; }
+        html.dark .toc-item-meta { color: #94a3b8; }
         .toc-item:hover { background: #f8fafc; color: #0c0c10; border-color: #f1f5f9; }
         html.dark .toc-item:hover { background: #15151a; color: #e2e8f0; }
         .toc-item.active { background: var(--primary-soft); color: var(--text); border-color: color-mix(in srgb, var(--primary) 35%, transparent); }
@@ -165,7 +166,7 @@
         }
         .prompt-row { display: flex; align-items: center; gap: 8px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.18em; color: #94a3b8; }
         .prompt-pill { padding: 2px 8px; border-radius: 999px; border: 1px solid #e2e8f0; background: #ffffff; font-weight: 600; letter-spacing: 0.12em; color: #64748b; }
-        .prompt-icon { min-width: 34px; height: 22px; padding: 0 8px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; background: var(--primary); color: #ffffff; font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+        .prompt-icon { min-width: 34px; height: 22px; padding: 0 8px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; background: var(--primary); color: var(--on-primary); font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
         .response-icon { min-width: 34px; height: 22px; padding: 0 8px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--border); font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; background: color-mix(in srgb, var(--card) 80%, var(--text) 12%); color: var(--text); }
         pre.diff-block { border: 1px solid #e2e8f0; background: #f8fafc; box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.15); }
         pre.diff-block code { font-size: 12px; }
@@ -376,7 +377,7 @@
         .session-header-primary {
             border: 1px solid color-mix(in srgb, var(--primary) 70%, var(--border) 30%);
             background: var(--primary);
-            color: #ffffff;
+            color: var(--on-primary);
             border-radius: 10px;
             padding: 6px 14px;
             font-size: 12px;
@@ -806,6 +807,11 @@
                 z-index: auto;
             }
             .filters-sheet-host[hidden] { display: block !important; }
+            /* In the page flow: an absolute panel would stick to the bottom of the viewport. */
+            .filters-sheet-host .bottom-sheet-panel {
+                position: static; max-height: none; overflow: visible; transform: none;
+                border: 0; border-radius: 0; background: transparent; padding: 0;
+            }
             .filters-sheet-host .bottom-sheet-backdrop,
             .filters-sheet-host .bottom-sheet-handle,
             .filters-sheet-host .bottom-sheet-head { display: none; }
@@ -826,6 +832,7 @@
                 display: block !important;
                 inset: auto;
             }
+            body:not(.js-filters-sheet) .filters-sheet-host .bottom-sheet-panel { position: static; max-height: none; }
             body:not(.js-filters-sheet) .filters-sheet-host .bottom-sheet-backdrop,
             body:not(.js-filters-sheet) .filters-sheet-host .bottom-sheet-handle,
             body:not(.js-filters-sheet) .filters-sheet-host .bottom-sheet-head { display: none; }
@@ -918,6 +925,8 @@
         body.session-view[data-tools="hide"] .tool-group,
         body.session-view[data-tools="hide"] .action-block.tool-action,
         body.session-view[data-tools="hide"] .action-block.tool-result { display: none !important; }
+        /* A step that only held tool cards would leave an empty row between two dividers. */
+        body.session-view[data-tools="hide"] .turn-step:not(:has(.prose > :not(.tool-group):not(.action-block.tool-action):not(.action-block.tool-result))) { display: none; }
         .action-content-head { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
         .tool-status-icon { margin-right: 2px; }
         .assistant-stream { display: flex; flex-direction: column; gap: 12px; margin-top: 10px; margin-left: 0; padding-left: 0; }
@@ -1005,6 +1014,7 @@
         .tool-chip.status-unmatched { border-color: #c4b5fd; color: #5b21b6; background: #f5f3ff; }
         .tool-chip.status-unknown { border-color: #e2e8f0; color: #64748b; background: #f8fafc; }
         .response-icon-tool, .response-icon-system, .response-icon-info { border-color: #cbd5e1; color: #34343c; }
+        html.dark .response-icon-tool, html.dark .response-icon-system, html.dark .response-icon-info { border-color: #34343c; color: #cbd5e1; }
         .message-card[data-role="tool"] .prose, .message-card[data-role="system"] .prose, .message-card[data-role="info"] .prose { font-size: 13px; color: var(--text-muted); }
         .message-card[data-role="system"] .prose { font-style: italic; }
         /* Session readability phase 1: one card per agent turn, steps split by a thin divider. */
@@ -1045,8 +1055,13 @@
         html.dark .tool-chip.status-ok { border-color: #16a34a66; color: #86efac; background: #052e16; }
         html.dark .tool-chip.status-error { border-color: #dc262666; color: #fca5a5; background: #450a0a; }
         html.dark .tool-chip.status-neutral { border-color: #34343c; color: #cbd5e1; background: #0c0c10; }
+        html.dark .tool-chip.status-pending, html.dark .tool-chip.status-unknown { border-color: #34343c; color: #94a3b8; background: #0c0c10; }
+        html.dark .tool-chip.status-cancelled { border-color: #9a341299; color: #fdba74; background: #431407; }
+        html.dark .tool-chip.status-unmatched { border-color: #5b21b699; color: #c4b5fd; background: #2e1065; }
         .top-controls { display: inline-flex; align-items: center; gap: 8px; }
         .density-toggle, .clean-toggle, .readability-toggle, .ultra-clean-toggle, .presenter-toggle, .cancel-toggle { border-color: var(--border) !important; background: var(--panel-strong) !important; color: var(--muted) !important; font-size: 11px; padding: 0 10px; height: 34px; border-radius: 999px; }
+        /* A <summary> is a block: without flex the label sits at the top of the pill. */
+        summary.density-toggle { display: inline-flex; align-items: center; }
         .reload-group { display: inline-flex; align-items: center; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; background: var(--panel-strong); }
         .reload-group select { border: none !important; border-right: 1px solid var(--border) !important; border-radius: 0 !important; height: 34px; background: transparent !important; min-width: 128px; }
         .reload-group button { border: none !important; border-radius: 0 !important; height: 34px; min-width: 82px; background: transparent !important; }

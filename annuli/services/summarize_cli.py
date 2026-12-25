@@ -415,19 +415,12 @@ def run_summarize_command(args: Namespace) -> int:
         return 1
 
     if not provider.is_available():
-        if provider_name == "ollama":
-            hint = "Start Ollama locally or choose another --provider."
-        elif provider_name == "openai-compatible":
-            hint = (
-                "Set ANNULI_LLM_BASE_URL and ANNULI_LLM_MODEL (and ANNULI_LLM_API_KEY if required)."
-            )
-        elif provider_name == "openrouter":
-            hint = "Set OPENROUTER_API_KEY."
-        elif provider_name in ("claude-cli", "codex-cli", "gemini-cli"):
-            hint = "Ensure the CLI is installed and authenticated."
-        else:
-            hint = "Set GEMINI_API_KEY or GOOGLE_API_KEY."
-        print(f"Error: {provider_name} not available. {hint}", file=sys.stderr)
+        from annuli.llm.factory import unavailable_hint
+
+        print(
+            f"Error: {provider_name} not available. {unavailable_hint(provider_name)}",
+            file=sys.stderr,
+        )
         return 1
 
     locality = provider_locality(provider_name)

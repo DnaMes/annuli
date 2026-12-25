@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
-from typing import Dict, Iterator, List, Optional, TypedDict
+from typing import Any, Dict, Iterator, List, Optional, TypedDict
 
 from ..core.models import Role, Tool, UnifiedMessage, UnifiedSession
 from ..utils.datetime import parse_timestamp
@@ -207,6 +207,36 @@ class PartDict(TypedDict, total=False):
     synthetic: bool
 
 
+def _pop_synthetic(role: Any, parts: List[Dict]) -> str:
+    """Take the text OpenCode wrote into a user message itself out of ``parts``.
+
+    Stored roles are only "user" and "assistant" (``MessageV2.Info``). What the harness adds
+    to a prompt (an attached file's content, mode reminders) is a text part marked
+    ``synthetic``, which OpenCode's own interface hides.
+    """
+    if role != "user":
+        return ""
+    synthetic = [p for p in parts if p.get("type") == "text" and p.get("synthetic")]
+    if synthetic:
+        # File parts arrive in directory order; rows from SQLite are already ordered.
+        synthetic.sort(
+            key=lambda p: ((p.get("time") or {}).get("start") or 0, str(p.get("id") or ""))
+        )
+        parts[:] = [p for p in parts if not (p.get("type") == "text" and p.get("synthetic"))]
+    return "\n\n".join(str(p.get("text") or "") for p in synthetic).strip()
+
+
+def _with_context(message: UnifiedMessage, context: str) -> List[UnifiedMessage]:
+    """The message, then the harness text taken out of it as its own context record."""
+    if not context:
+        return [message]
+    kept = [message] if message.content.strip() else []
+    info = UnifiedMessage(
+        role=Role.INFO, content=context, timestamp=message.timestamp, kind="injected_context"
+    )
+    return [*kept, info]
+
+
 @dataclass
 class LoadStats:
     """Statistics for load operations with error tracking."""
@@ -255,7 +285,7 @@ class LoadStats:
 class OpenCodeExtractor(BaseExtractor):
     """Extract chat history from OpenCode."""
 
-    PARSER_VERSION = 3
+    PARSER_VERSION = 4
 
     # Sanity cap per tool output — only guards against pathological multi-MB dumps;
     # raised from 50k so normal tool results are kept in full, matching the claude
@@ -710,9 +740,9 @@ class OpenCodeExtractor(BaseExtractor):
             created_ms = int((payload.get("time") or {}).get("created") or row["time_created"] or 0)
             timestamp = parse_timestamp(created_ms)
 
-            content, reasoning, tool_calls = self._assemble_message_content_from_parts(
-                parts_by_message.get(message_id, []),
-            )
+            parts = parts_by_message.get(message_id, [])
+            context = _pop_synthetic(role_str, parts)
+            content, reasoning, tool_calls = self._assemble_message_content_from_parts(parts)
             model = None
             model_dict = payload.get("model")
             if isinstance(model_dict, dict):
@@ -723,16 +753,19 @@ class OpenCodeExtractor(BaseExtractor):
 
             tokens = payload.get("tokens") if isinstance(payload.get("tokens"), dict) else None
 
-            messages.append(
-                UnifiedMessage(
-                    role=role,
-                    content=content,
-                    timestamp=timestamp,
-                    message_id=message_id,
-                    model=model,
-                    tokens=tokens,
-                    reasoning=reasoning,
-                    tool_calls=tool_calls,
+            messages.extend(
+                _with_context(
+                    UnifiedMessage(
+                        role=role,
+                        content=content,
+                        timestamp=timestamp,
+                        message_id=message_id,
+                        model=model,
+                        tokens=tokens,
+                        reasoning=reasoning,
+                        tool_calls=tool_calls,
+                    ),
+                    context,
                 )
             )
             self.stats.messages_loaded += 1
@@ -782,7 +815,9 @@ class OpenCodeExtractor(BaseExtractor):
         (``state.metadata``, attachments, diffs); dropping them here keeps a
         session's parts from pinning hundreds of MB until assembly.
         """
-        slim = {key: part[key] for key in ("type", "text", "tool", "callID") if key in part}
+        slim = {
+            key: part[key] for key in ("type", "text", "tool", "callID", "synthetic") if key in part
+        }
         state = part.get("state")
         if isinstance(state, dict):
             slim["state"] = {
@@ -908,9 +943,12 @@ class OpenCodeExtractor(BaseExtractor):
 
         for message_data in loaded_message_data:
             try:
+                context = _pop_synthetic(
+                    message_data.get("role"), parts_by_message.get(message_data.get("id"), [])
+                )
                 message = self._parse_message(message_data, parts_by_message)
                 if message:
-                    messages.append(message)
+                    messages.extend(_with_context(message, context))
                     self.stats.messages_loaded += 1
             except Exception as e:
                 logger.debug(f"Failed to parse message {message_data.get('id')}: {e}")

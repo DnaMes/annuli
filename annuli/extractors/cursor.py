@@ -19,6 +19,7 @@ from .base import BaseExtractor
 from .cursor_agent import (
     agent_transcripts_available,
     extract_agent_transcript_sessions,
+    find_agent_transcript_session,
     is_secret_field_name,
 )
 
@@ -103,6 +104,12 @@ class CursorExtractor(BaseExtractor):
     def _floor_prompt_count(self, session: UnifiedSession) -> int:
         # Folding Cursor's own follow-up prompts must not drop sessions it imported before.
         return sum(1 for m in session.messages if m.role == Role.USER and (m.content or "").strip())
+
+    def find_session_by_id(self, session_id: str) -> Optional[UnifiedSession]:
+        """An agent transcript is one file per session; IDE sessions fall back to the full scan."""
+        session = find_agent_transcript_session(session_id)
+        # the same gate as the full scan; it also settles the title
+        return session if session and self.should_import_session(session) else None
 
     def extract_sessions(self) -> Iterator[UnifiedSession]:
         if not self.is_available():

@@ -104,7 +104,7 @@
         {% for msg in messages %}
         <div id="tmsg-{{ loop.index0 }}" class="flex gap-3 items-start group">
             <div class="flex-shrink-0 w-10 h-10 rounded-2xl border border-slate-200 bg-white flex items-center justify-center text-xs font-semibold text-slate-500">
-                {% if msg.role.value == 'user' %}
+                {% if msg.display_role == 'user' %}
                 You
                 {% else %}
                 {{ tool_badge(msg.style, 'tool-icon-md') }}
@@ -113,9 +113,9 @@
             <div class="flex-1 min-w-0 max-w-3xl">
                 <div class="flex items-center justify-between mb-2">
                     <div class="text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-500">{{ msg.label }}</div>
-                    <div class="text-[10px] text-slate-500 font-mono opacity-60">{{ msg.timestamp.strftime('%H:%M') }}</div>
+                    <div class="text-[10px] text-slate-500 font-mono opacity-60">{{ msg.local_time }}</div>
                 </div>
-        <div class="message-card p-4 {% if msg.role.value == 'user' %}user-card{% else %}assistant-card{% endif %}">
+        <div class="message-card p-4 {% if msg.display_role == 'user' %}user-card{% else %}assistant-card{% endif %}">
                     <div class="prose max-w-none antialiased">
                         {{ msg.content | safe }}
                     </div>

@@ -1227,7 +1227,12 @@ def cmd_analyze(args):
             if provider.is_available():
                 print(f"Using {args.provider} ({config.model}) for insights...")
             else:
-                print(f"Warning: {args.provider} not available, using basic stats only")
+                from annuli.llm.factory import unavailable_hint
+
+                print(
+                    f"Warning: {args.provider} not available, using basic stats only. "
+                    f"{unavailable_hint(args.provider)}"
+                )
                 provider = None
         except Exception as e:
             print(f"Warning: Could not initialize LLM: {e}")
@@ -1383,7 +1388,9 @@ def cmd_knowledge(args):
         )
 
         if not provider.is_available():
-            print(f"Error: {args.provider} not available. Set GEMINI_API_KEY or GOOGLE_API_KEY.")
+            from annuli.llm.factory import unavailable_hint
+
+            print(f"Error: {args.provider} not available. {unavailable_hint(args.provider)}")
             return 1
 
     except Exception as e:
@@ -1507,7 +1514,9 @@ def cmd_format(args):
         )
 
         if not provider.is_available():
-            print(f"Error: {args.provider} not available. Set GEMINI_API_KEY or GOOGLE_API_KEY.")
+            from annuli.llm.factory import unavailable_hint
+
+            print(f"Error: {args.provider} not available. {unavailable_hint(args.provider)}")
             return 1
 
     except Exception as e:

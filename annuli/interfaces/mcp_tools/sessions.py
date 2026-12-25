@@ -17,7 +17,7 @@ from ...services.index import (
     thread_sessions,
 )
 from ...services.summarize_cli import cloud_opt_in_granted
-from ...utils.security import validate_session_id, validate_tool_name
+from ...utils.security import validate_session_id, validate_thread_id, validate_tool_name
 from ...utils.tooling import normalize_tool_name, to_session_switch_tool
 from ..api_payloads import (
     serialize_index_session_summary,
@@ -60,6 +60,7 @@ def register(server, deps: MCPToolDeps) -> None:
                 live_session,
                 session_meta=session_meta,
                 include_messages=include_messages,
+                for_agent=True,
             )
         else:
             payload = serialize_index_session_summary(session_meta)
@@ -115,6 +116,7 @@ def register(server, deps: MCPToolDeps) -> None:
             live_session,
             session_meta=session_meta,
             include_messages=True,
+            for_agent=True,
         )["messages"]
         return deps.json_text(
             {
@@ -251,7 +253,7 @@ def register(server, deps: MCPToolDeps) -> None:
         except InvalidFlagError as exc:
             return str(exc)
 
-        if not thread_id or not validate_session_id(thread_id):
+        if not thread_id or not validate_thread_id(thread_id):
             return "Invalid thread_id parameter."
 
         idx = deps.ensure_index()
@@ -277,7 +279,10 @@ def register(server, deps: MCPToolDeps) -> None:
                 lambda value: json.dumps(value, ensure_ascii=False),
                 lambda tool_name: {"tool": tool_name, "name": tool_name},
             )
-            payload["messages"] = serialize_thread_messages(detail["messages"])
+            # Folded harness blocks (system prompts, attached context) are not conversation.
+            payload["messages"] = serialize_thread_messages(
+                m for m in detail["messages"] if m.get("display_role") != "event"
+            )
             payload["thread_meta"] = detail["thread_meta"]
             payload["timeline"] = [
                 serialize_index_session_summary(session) for session in detail["thread_timeline"]
@@ -315,7 +320,7 @@ def register(server, deps: MCPToolDeps) -> None:
         if not isinstance(max_messages, int) or max_messages < 1 or max_messages > 1000:
             return "Invalid max_messages parameter (must be 1-1000)."
 
-        if thread_id and not validate_session_id(thread_id):
+        if thread_id and not validate_thread_id(thread_id):
             return "Invalid thread_id parameter."
 
         switch_tool = to_session_switch_tool(normalized_tool)

@@ -136,6 +136,25 @@ def _is_plain_file(path: Path) -> bool:
         return False
 
 
+def find_agent_transcript_session(session_id: str) -> Optional[UnifiedSession]:
+    """Read one agent transcript by id (plain, or ``slug:id``) without parsing the others."""
+    slug, _, bare = session_id.rpartition(":")
+    # Listing directories only; an id that several projects share needs its slug.
+    matches = [
+        ref
+        for ref in _discover_transcript_refs()
+        if ref.session_id == bare and (not slug or ref.slug == slug)
+    ]
+    if len(matches) != 1:
+        return None
+    try:
+        session, _unknown = _parse_transcript_file(matches[0].path, session_id)
+    except (OSError, ValueError, TypeError, OverflowError, RecursionError) as exc:
+        logger.debug("Failed agent transcript %s: %s", matches[0].path, type(exc).__name__)
+        return None
+    return session if session is not None and session.messages else None
+
+
 def _discover_transcript_refs() -> List[_TranscriptRef]:
     root = _projects_root()
     if root is None:

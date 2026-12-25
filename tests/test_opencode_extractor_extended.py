@@ -838,3 +838,48 @@ def test_two_pass_last_write_wins_across_roots(monkeypatch, tmp_path):
     assert created == sorted(created)
     # Stats count exactly what was yielded.
     assert extractor.stats.sessions_loaded == len(sessions)
+
+
+# ---------------------------------------------------------------------------
+# Synthetic text parts (#224)
+# ---------------------------------------------------------------------------
+
+
+def _synthetic_part(part_dir: Path, message_id: str, part_id: str, text: str, start: int) -> None:
+    path = _write_part(part_dir, message_id, part_id, text=text)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data.update(synthetic=True, time={"start": start})
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+
+def test_synthetic_text_is_context_not_the_users_prompt(monkeypatch, tmp_path):
+    session_dir, message_dir, part_dir = _make_storage(tmp_path)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    _write_session(session_dir, "synthetic01", project="/work/demo")
+    for minute, (message_id, role) in enumerate(
+        (("m1", "user"), ("m2", "user"), ("m3", "assistant"))
+    ):
+        path = _write_message(message_dir, "synthetic01", message_id, role=role)
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["time"]["created"] += minute * 60000
+        path.write_text(json.dumps(data), encoding="utf-8")
+    _write_part(part_dir, "m1", "p1", text="why is the last row dropped?")
+    _synthetic_part(part_dir, "m1", "p2", "Called the Read tool with the following input", 2)
+    _synthetic_part(part_dir, "m1", "p3", "rows = text.split()[:-1]", 3)
+    _synthetic_part(part_dir, "m2", "p4", "Continue if you have next steps", 4)  # harness alone
+    _synthetic_part(part_dir, "m3", "p5", "an answer stays an answer", 5)
+
+    (session,) = list(OpenCodeExtractor().extract_sessions())
+
+    assert [(m.role, m.kind) for m in session.messages] == [
+        (Role.USER, "text"),
+        (Role.INFO, "injected_context"),
+        (Role.INFO, "injected_context"),
+        (Role.ASSISTANT, "text"),
+    ]
+    assert session.messages[0].content == "why is the last row dropped?"
+    assert "Called the Read tool" in session.messages[1].content
+    assert "split()[:-1]" in session.messages[1].content
+    assert session.messages[3].content == "an answer stays an answer"
+    assert session.user_prompt_count == 1
+    assert session.parser_version == 4

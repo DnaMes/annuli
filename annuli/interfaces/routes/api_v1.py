@@ -14,6 +14,7 @@ from annuli.utils.security import (
     validate_search_param,
     validate_search_query,
     validate_session_id,
+    validate_thread_id,
     validate_tool_name,
 )
 from annuli.utils.tooling import normalize_tool_name
@@ -195,7 +196,7 @@ def api_v1_sessions():
         return jsonify({"error": "Invalid project parameter"}), 400
 
     thread_id = request.args.get("thread_id", "")
-    if thread_id and not validate_session_id(thread_id):
+    if thread_id and not validate_thread_id(thread_id):
         return jsonify({"error": "Invalid thread_id parameter"}), 400
 
     q = request.args.get("q", "")
@@ -492,7 +493,7 @@ def api_v1_threads():
 
 @bp.route("/api/v1/threads/<thread_id>")
 def api_v1_thread_detail(thread_id):
-    if not validate_session_id(thread_id):
+    if not validate_thread_id(thread_id):
         return jsonify({"error": "Invalid thread id"}), 400
 
     payload = build_thread_detail_payload(

@@ -15,6 +15,7 @@ import re
 from ..core.models import Role, UnifiedSession
 from ..formatting.turns import tool_result_text
 from ..utils.html_sanitize import sanitize_html
+from ..utils.injected import classify_injected_display, split_injected
 from ..utils.markdown_render import render_markdown
 from ..utils.text_processing import strip_ansi, unwrap_text_parts
 from ..utils.tool_text import fence_legacy, join_call_args
@@ -41,7 +42,7 @@ header.session {
 }
 header.session h1 { margin: 0 0 0.5rem; font-size: 1.4rem; }
 header.session .meta { font-size: 0.85rem; color: #9aa5b1; }
-header.session .meta span { margin-right: 1rem; white-space: nowrap; }
+header.session .meta span { margin-right: 1rem; white-space: nowrap; display: inline-block; }
 .message {
   background: #ffffff;
   border: 1px solid #e4e7eb;
@@ -178,12 +179,26 @@ def render_session_html(session: UnifiedSession) -> str:
         body_parts: list[str] = []
         output = tool_result_text(msg)
         content = msg.content or ""
+        # As on the session page: what the harness wrote is folded, the prompt stays.
+        context, context_label = "", "Attached context"
+        injected = classify_injected_display(session.tool.value, role.value, content, {})
+        if injected.kind == "event":
+            context, content, context_label = content, "", injected.label
+        elif role == Role.USER and not output:
+            content, context = split_injected(session.tool.value, content)
+        if msg.reasoning and content.strip().removeprefix("💭").strip() == msg.reasoning.strip():
+            content = ""  # Codex stores a thinking summary as text too
         if role == Role.ASSISTANT:  # call input must not render as Markdown
             calls = msg.tool_calls
             content = join_call_args(content, calls) if calls else fence_legacy(content)
         rendered = _render_tool_result(output) if output else _render_content(content)
         if rendered:
             body_parts.append(rendered)
+        if context:
+            body_parts.append(
+                f"<details><summary>{html.escape(context_label)}</summary>"
+                f'<div class="detail-body"><pre>{html.escape(context)}</pre></div></details>'
+            )
 
         # Canonical tool-call envelope (#166), same shape as the Markdown export.
         for call in canonical_tool_calls(msg):
