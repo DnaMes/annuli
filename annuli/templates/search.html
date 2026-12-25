@@ -49,7 +49,9 @@
     <div class="space-y-3">
         {% for r in results %}
         {% set style = get_style(r.tool) %}
-        {% set href = r.evidence.permalink if r.evidence and r.evidence.permalink else '/session/' ~ (r.id|urlpath) %}
+        {#- Only a same-site path: "//host" and "/\host" leave the site. #}
+        {% set link = (r.evidence.permalink if r.evidence else '') or '' %}
+        {% set href = link if link[:1] == '/' and link[1:2] not in ('/', '\\') else '/session/' ~ (r.id|urlpath) %}
         {% set date_str = (r.updated or r.created or '')[:10] %}
         <article class="surface-card p-5">
             <div class="flex items-center justify-between gap-2 mb-2">

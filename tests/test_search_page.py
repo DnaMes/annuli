@@ -188,3 +188,22 @@ def test_base_palette_js_references_search_route_and_aria_selected(search_client
     html = resp.get_data(as_text=True)
     assert "/search?q=" in html
     assert "aria-selected" in html
+
+
+def test_search_page_never_links_off_site(monkeypatch):
+    """A permalink that a browser reads as another host falls back to the session page."""
+    for link in ("//evil.example/x", "/\\evil.example/x", "javascript:alert(1)"):
+        hit = {
+            "id": "s1",
+            "title": "t",
+            "tool": "claude-code",
+            "evidence": {"permalink": link},
+            "snippet": "needle",
+        }
+        monkeypatch.setattr(web, "search_index", lambda *a, **k: [{}])
+        monkeypatch.setattr(
+            "annuli.interfaces.routes.search.serialize_search_result", lambda _r, hit=hit: hit
+        )
+        body = web.app.test_client().get("/search?q=needle").get_data(as_text=True)
+        assert 'href="/session/s1"' in body
+        assert "evil.example" not in body and "javascript:alert" not in body

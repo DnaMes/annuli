@@ -2056,7 +2056,7 @@
             resultsEl.innerHTML = items.map(s => {
                 const sid = encodeURIComponent(String(s.id || ''));
                 const rawPermalink = s.evidence && s.evidence.permalink ? String(s.evidence.permalink) : '';
-                const href = rawPermalink.startsWith('/') && !rawPermalink.startsWith('//') ? escapeHtml(rawPermalink) : `/session/${sid}`;
+                const href = /^\/(?![\/\\])/.test(rawPermalink) ? escapeHtml(rawPermalink) : `/session/${sid}`;
                 const label = escapeHtml(s.display_title || s.title || s.id || 'Untitled Session');
                 const toolName = escapeHtml(s.tool_name || SEARCH_TOOL_NAMES[s.tool] || s.tool || 'unknown');
                 const date = escapeHtml(s.date || String(s.updated || s.created || '').slice(0, 10));

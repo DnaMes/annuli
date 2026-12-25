@@ -2106,7 +2106,7 @@
             resultsEl.innerHTML = items.map(s => {
                 const sid = encodeURIComponent(String(s.id || ''));
                 const rawPermalink = s.evidence && s.evidence.permalink ? String(s.evidence.permalink) : '';
-                const href = rawPermalink.startsWith('/') ? escapeHtml(rawPermalink) : `/session/${sid}`;
+                const href = /^\/(?![\/\\])/.test(rawPermalink) ? escapeHtml(rawPermalink) : `/session/${sid}`;
                 const label = escapeHtml(s.display_title || s.title || s.id || 'Untitled Session');
                 const toolName = escapeHtml(s.tool_name || SEARCH_TOOL_NAMES[s.tool] || s.tool || 'unknown');
                 const date = escapeHtml(s.date || String(s.updated || s.created || '').slice(0, 10));
@@ -2124,7 +2124,10 @@
             recentUrl.searchParams.set('per_page', '8');
             resultsEl.innerHTML = '<div class="p-3 text-xs text-slate-500">Loading recent sessions…</div>';
             fetch(recentUrl.toString(), { credentials: 'same-origin', signal: searchAbort.signal })
-                .then(r => r.json())
+                .then(r => {
+                    if (!r.ok) throw new Error('HTTP ' + r.status);
+                    return r.json();
+                })
                 .then(data => {
                     if (seq !== searchSeq) return;
                     const sessions = Array.isArray(data && data.sessions) ? data.sessions : [];
