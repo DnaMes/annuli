@@ -375,3 +375,20 @@ def test_archived_journals_come_first_without_the_checkpoint_copy(monkeypatch, t
     _write_events(tmp_path, "s", "events.jsonl", head)
     session = _only_session(tmp_path, monkeypatch)
     assert [m.content for m in session.messages] == ["first", "second", "third"]
+
+
+def test_copilot_home_replaces_the_default_folder(monkeypatch, tmp_path):
+    folder = tmp_path / "elsewhere" / "session-state" / "s1"
+    folder.mkdir(parents=True)
+    records = [
+        _event("session.start", 0, context={"cwd": "/w/repo"}),
+        _event("user.message", 1, content="Run the tests"),
+        _event("assistant.message", 2, content="Done.", messageId="m1"),
+    ]
+    text = "\n".join(json.dumps(r) for r in records)
+    (folder / "events.jsonl").write_text(text, encoding="utf-8")
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("COPILOT_HOME", str(tmp_path / "elsewhere"))
+    [session] = CopilotCLIExtractor().extract_sessions()
+    assert session.project_path == "/w/repo"
+    assert len(session.messages) == 2
