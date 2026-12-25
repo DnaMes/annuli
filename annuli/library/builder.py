@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import re
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime
@@ -24,7 +23,7 @@ from annuli.storage.tags import all_tags_by_session, list_all_tags
 from annuli.storage.writer import v2_db_path
 from annuli.utils.datetime import make_naive
 from annuli.utils.injected import classify_injected_display, split_injected
-from annuli.utils.paths import project_to_dirname, sanitize_filename
+from annuli.utils.paths import atomic_write_text, project_to_dirname, sanitize_filename
 
 _MANIFEST = ".lore-library.json"
 _SESSIONS = "Sessions"
@@ -253,17 +252,6 @@ def _resolve_under(root: Path, *parts: str) -> Path:
     if not target.is_relative_to(root_resolved):
         raise ValueError(f"path escapes library root: {target}")
     return target
-
-
-def _atomic_write(path: Path, content: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    try:
-        tmp.write_text(content, encoding="utf-8")
-        os.replace(tmp, path)
-    except Exception:
-        tmp.unlink(missing_ok=True)
-        raise
 
 
 def _yaml_scalar(value: str) -> str:
@@ -532,7 +520,7 @@ def _load_manifest(library_dir: Path) -> Dict[str, Any]:
 
 
 def _save_manifest(library_dir: Path, manifest: Dict[str, Any]) -> None:
-    _atomic_write(library_dir / _MANIFEST, json.dumps(manifest, indent=2, sort_keys=True))
+    atomic_write_text(library_dir / _MANIFEST, json.dumps(manifest, indent=2, sort_keys=True))
 
 
 def _session_file_path(library_dir: Path, entry: _SessionEntry) -> Path:
@@ -760,7 +748,7 @@ def build_library(
             except ValueError:
                 pass
         path = _session_file_path(library_dir, ent)
-        _atomic_write(path, content)
+        atomic_write_text(path, content)
         stats.sessions_written += 1
         written_ids.add(sid)
 
@@ -820,7 +808,7 @@ def build_library(
             project_path,
             published_for_project,
         )
-        _atomic_write(_resolve_under(library_dir, _PROJECTS, f"{slug}.md"), page)
+        atomic_write_text(_resolve_under(library_dir, _PROJECTS, f"{slug}.md"), page)
         stats.projects_written += 1
 
     days_index: Dict[str, Dict[str, List[_SessionEntry]]] = {}
@@ -833,10 +821,10 @@ def build_library(
 
     for day in sorted(d for d in affected_days if d):
         page = _render_day_page(day, days_index.get(day, {}))
-        _atomic_write(_resolve_under(library_dir, _DAYS, f"{day}.md"), page)
+        atomic_write_text(_resolve_under(library_dir, _DAYS, f"{day}.md"), page)
         stats.days_written += 1
 
-    _atomic_write(library_dir / "Index.md", _render_index(output_dir, entries))
+    atomic_write_text(library_dir / "Index.md", _render_index(output_dir, entries))
 
     _save_manifest(library_dir, {"sessions": manifest_sessions})
     return stats

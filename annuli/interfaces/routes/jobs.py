@@ -9,6 +9,7 @@ from typing import Any, Optional
 from flask import Blueprint, Response, jsonify, request
 
 from annuli.interfaces import web as _web
+from annuli.utils.paths import atomic_write_text, restrict_file
 from annuli.utils.security import validate_tool_name
 from annuli.utils.tooling import normalize_tool_name
 
@@ -321,8 +322,8 @@ def _reload_sessions_index(
         "sessions": merged_sessions,
     }
 
-    with open(_web.INDEX_PATH, "w", encoding="utf-8") as handle:
-        json.dump(merged_idx, handle, indent=2)
+    atomic_write_text(_web.INDEX_PATH, json.dumps(merged_idx, indent=2))
+    restrict_file(_web.INDEX_PATH)
 
     clear_sessions_cache()
     clear_index_cache()

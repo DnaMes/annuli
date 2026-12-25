@@ -59,6 +59,22 @@ def restrict_file(path: Path) -> None:
         pass
 
 
+def atomic_write_text(path: Path, content: str) -> None:
+    """Replace ``path`` with ``content`` so that no reader sees a partial file.
+
+    The temp name is unique per call: with a shared name, two writers of the same
+    file move each other's temp file away and one fails (#223).
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{uuid.uuid4().hex}.tmp")
+    try:
+        tmp.write_text(content, encoding="utf-8")
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
 def get_current_project(cwd: Optional[Path] = None) -> str:
     """Detect current project directory."""
     if cwd is None:

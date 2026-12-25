@@ -2,7 +2,7 @@ from pathlib import Path
 
 from ..core.models import Role, UnifiedSession
 from ..formatting.turns import build_session_turns, render_turns_to_lines
-from ..utils.paths import project_to_dirname, sanitize_filename
+from ..utils.paths import atomic_write_text, project_to_dirname, sanitize_filename
 
 
 class MarkdownExporter:
@@ -48,17 +48,7 @@ class MarkdownExporter:
         # Generate content
         content = self._generate_markdown(session)
 
-        import os
-
-        tmp = file_path.with_suffix(".tmp")
-        try:
-            with open(tmp, "w", encoding="utf-8") as f:
-                f.write(content)
-            os.replace(tmp, file_path)
-        except Exception:
-            tmp.unlink(missing_ok=True)
-            raise
-
+        atomic_write_text(file_path, content)
         return file_path
 
     def _generate_markdown(self, session: UnifiedSession) -> str:
