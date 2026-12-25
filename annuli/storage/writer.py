@@ -21,10 +21,11 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from ..core.models import MESSAGE_KINDS, ORIGINS, RELATIONS, UnifiedMessage, UnifiedSession
+from .embeddings import embeddings_available, model_load_deferred, run_after_model_load
 from .envelope import ENVELOPE_VERSION, envelope_for
 from .freshness import assert_store_fresh, stamp_store
 from .identity import canonical_content_hash, resolve_store_id, store_identity_columns
-from .schema import initialise
+from .schema import initialise, open_connection
 from .session_vectors import _MAX_EMBED_CHARS, embed_sessions
 from .source_health import record_capture_outcome
 from .source_revisions import capture_session_source, source_identity_for
@@ -663,6 +664,29 @@ def _run_embed_pass(
         logger.warning("Session vector pass skipped: %s", exc)
 
 
+def _run_deferred_embed_pass(
+    db_path: Path, embed_inputs: List[Tuple[str, Optional[str], Optional[int]]]
+) -> None:
+    """Vector pass on its own connection, after the model finished loading."""
+    try:
+        conn = open_connection(db_path)
+    except sqlite3.Error as exc:
+        logger.warning("Session vector pass skipped: %s", exc)
+        return
+    try:
+        known = {session_id for session_id, _, _ in embed_inputs}
+        stored = {row[0] for row in conn.execute("SELECT id FROM sessions")}
+        # The archive may have changed while the model was loading: keep the vectors of
+        # sessions added since, and write none for sessions deleted since.
+        items = [item for item in embed_inputs if item[0] in stored]
+        items += [(session_id, None, None) for session_id in stored - known]
+        _run_embed_pass(conn, items)
+    except sqlite3.Error as exc:
+        logger.warning("Session vector pass skipped: %s", exc)
+    finally:
+        conn.close()
+
+
 class StreamingV2Writer:
     """Stream sessions into the v2 store one at a time (issue #96).
 
@@ -744,7 +768,11 @@ class StreamingV2Writer:
         # Embed AFTER the commit — holding the write lock across model calls
         # would block web-UI reads, and a vector failure must never roll back
         # the committed index.
-        _run_embed_pass(self.conn, self._embed_inputs)
+        if embeddings_available() and model_load_deferred():
+            inputs = self._embed_inputs
+            run_after_model_load(lambda: _run_deferred_embed_pass(self.db_path, inputs))
+        else:
+            _run_embed_pass(self.conn, self._embed_inputs)
         self.conn.close()
         return self.count
 

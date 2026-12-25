@@ -82,9 +82,11 @@ def _reset_embedding_singletons():
 
     saved_model = embeddings._model
     saved_failed = embeddings._model_failed
+    saved_defer = embeddings._defer_load
     yield
     embeddings._model = saved_model
     embeddings._model_failed = saved_failed
+    embeddings._defer_load = saved_defer
     embeddings._embed_text_cached.cache_clear()
 
 

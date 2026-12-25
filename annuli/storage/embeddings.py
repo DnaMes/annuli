@@ -21,8 +21,9 @@ import math
 import os
 import sqlite3
 import struct
+import threading
 from pathlib import Path
-from typing import List, Optional, Sequence
+from typing import Callable, List, Optional, Sequence
 
 from ..utils.paths import secure_dir
 
@@ -39,6 +40,13 @@ EMBEDDING_DIM = 384
 # Lazily-initialised singleton — building the model is expensive.
 _model = None
 _model_failed = False
+_load_lock = threading.Lock()
+
+# The first load downloads the model, which can take a minute or more. The web UI must not
+# hold a page or a search that long: there the load runs in a background thread, and callers
+# get no vector (their full-text fallback) until it is done.
+_defer_load = False
+_background = threading.local()
 
 
 def embeddings_available() -> bool:
@@ -69,13 +77,53 @@ def _model_cache_dir() -> Path:
     return secure_dir(Path(base) / "annuli" / "fastembed")
 
 
+def defer_model_load() -> None:
+    """Never load the model in the calling thread from now on (long-running web process)."""
+    global _defer_load
+    _defer_load = True
+
+
+def model_load_deferred() -> bool:
+    """True when this thread would get no vector now because the model is not loaded yet."""
+    return (
+        _defer_load
+        and _model is None
+        and not _model_failed
+        and not getattr(_background, "active", False)
+    )
+
+
+def run_after_model_load(job: Optional[Callable[[], object]] = None) -> threading.Thread:
+    """Load the model in a daemon thread, then run ``job`` there."""
+
+    def target() -> None:
+        _background.active = True
+        if _get_model() is not None and job is not None:
+            job()
+
+    thread = threading.Thread(target=target, name="annuli-embedding-model", daemon=True)
+    thread.start()
+    return thread
+
+
 def _get_model():
-    """Return the lazily-built embedding model, or None if unavailable."""
-    global _model, _model_failed
+    """Return the lazily-built embedding model, or None if unavailable (or still loading)."""
     if _model is not None:
         return _model
     if _model_failed:
         return None
+    if model_load_deferred():
+        if not _load_lock.locked():
+            run_after_model_load()
+        return None
+    with _load_lock:
+        return _load_model()
+
+
+def _load_model():
+    global _model, _model_failed
+    if _model is not None or _model_failed:
+        return _model
     try:
         from fastembed import TextEmbedding
 
