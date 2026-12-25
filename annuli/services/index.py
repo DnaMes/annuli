@@ -72,12 +72,13 @@ def save_deleted_session_ids(
 ) -> None:
     """Persist ``session_ids`` to the v2 store and its JSON mirror (owner-only, #41)."""
     from annuli.storage.retention import record_tombstones
-    from annuli.utils.paths import restrict_file, secure_dir
+    from annuli.utils.paths import atomic_write_text, restrict_file, secure_dir
 
     secure_dir(output_dir)
     record_tombstones(output_dir, session_ids)
-    with open(deleted_sessions_path, "w", encoding="utf-8") as handle:
-        json.dump({"session_ids": sorted(session_ids)}, handle, indent=2)
+    atomic_write_text(
+        deleted_sessions_path, json.dumps({"session_ids": sorted(session_ids)}, indent=2)
+    )
     restrict_file(deleted_sessions_path)
     _load_deleted_session_ids_cached.cache_clear()
 
@@ -617,6 +618,10 @@ def _load_index_from_v2(index_path: Path, deleted: set[str]) -> Optional[dict]:
 
 # --- Index Loading ---
 
+# The first page load of a new archive sends several requests at once; one of them
+# builds the index and the others wait for it instead of extracting everything again.
+_BUILD_LOCK = threading.Lock()
+
 
 def load_index(
     index_path: Path,
@@ -634,16 +639,18 @@ def load_index(
 
     if not index_path.exists():
         try:
-            build_search_index(output_dir, index_path, deleted_ids=deleted)
+            with _BUILD_LOCK:
+                if not index_path.exists():
+                    build_search_index(output_dir, index_path, deleted_ids=deleted)
         except Exception as exc:
             logger.warning("Failed to build index from extractors: %s", exc)
-            return {"stats": {}, "sessions": []}
+            return {"stats": _recompute_stats([]), "sessions": []}
         # A rebuild also produces the v2 store — retry the v2 path once.
         v2_payload = _load_index_from_v2(index_path, deleted)
         if v2_payload is not None:
             return v2_payload
     if not index_path.exists():
-        return {"stats": {}, "sessions": []}
+        return {"stats": _recompute_stats([]), "sessions": []}
     stat = index_path.stat()
     return _processed_index_cached(
         str(index_path), stat.st_mtime_ns, stat.st_size, frozenset(deleted)

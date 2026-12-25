@@ -128,6 +128,15 @@ def _v2_is_available_uncached(db: Path, compare_to: Optional[Path]) -> bool:
                 reason = f"store schema version {version} is older than {_MIN_USABLE_VERSION}"
             elif compare_to is not None and compare_to.exists():
                 reason = _staleness_reason(conn, compare_to, version)
+            elif (
+                compare_to is not None
+                and version >= _MIN_STALENESS_VERSION
+                and not _read_generated_at(conn)
+                and conn.execute("SELECT 1 FROM sessions LIMIT 1").fetchone() is None
+            ):
+                # Created by a first build that has not committed yet, or by a memory or
+                # tag write: serving it would show an empty archive (#223).
+                reason = "store was never indexed"
             if reason is None:
                 # A store whose rows changed without a rewrite of its stamp was
                 # not written by the index build (#48): serving it would mix two

@@ -10,6 +10,7 @@ from typing import Any, Dict, Iterable, List, Optional
 
 from ..core.models import UnifiedSession
 from ..storage.reader import load_ignored_session_ids
+from ..storage.schema import enable_wal
 from ..utils.injected import human_prompt
 
 logger = logging.getLogger(__name__)
@@ -326,16 +327,17 @@ class IndexBuilder:
         return text[:20000]
 
     def _open_legacy_sqlite(self) -> sqlite3.Connection:
-        """Open + reset the legacy ``index.sqlite`` and return the connection.
+        """Open the legacy ``index.sqlite``, creating its schema if absent.
 
-        Creates the schema/indexes if absent and clears the ``sessions`` +
-        ``sessions_fts`` tables so the caller can stream fresh rows in. The
-        connection is returned uncommitted; the caller owns commit/close.
+        The rows are replaced in ``_MultiWriter._flush_legacy``. Clearing them here
+        would hold the write lock for the whole extraction, and a second build (web
+        UI, CLI, MCP server) would fail with "database is locked" (#223).
         """
         self.output_dir.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(self.sqlite_path)
-        conn.execute("PRAGMA journal_mode=WAL;")
+        conn = sqlite3.connect(self.sqlite_path, timeout=30)
+        enable_wal(conn)
         conn.execute("PRAGMA synchronous=NORMAL;")
+        conn.execute("BEGIN IMMEDIATE")  # the column check and ALTER must not interleave
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS sessions (
@@ -359,7 +361,6 @@ class IndexBuilder:
             conn.execute("ALTER TABLE sessions ADD COLUMN prompts INTEGER")
         if "prompt_outline" not in columns:
             conn.execute("ALTER TABLE sessions ADD COLUMN prompt_outline TEXT")
-        conn.execute("DELETE FROM sessions")
 
         conn.execute("CREATE INDEX IF NOT EXISTS idx_sessions_tool ON sessions(tool)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_sessions_project ON sessions(project)")
@@ -372,7 +373,7 @@ class IndexBuilder:
             USING fts5(id, title, project, tool, search_text)
         """
         )
-        conn.execute("DELETE FROM sessions_fts")
+        conn.commit()
         return conn
 
     def _load_ignored(self) -> set:
@@ -650,6 +651,8 @@ class _MultiWriter:
         self._v2_add(lambda: self.v2.add_reused_full(session))
 
     def _flush_legacy(self) -> None:
+        self.legacy_conn.execute("DELETE FROM sessions")
+        self.legacy_conn.execute("DELETE FROM sessions_fts")
         if self._legacy_rows:
             self.legacy_conn.executemany(_LEGACY_SESSION_INSERT, self._legacy_rows)
             self._legacy_rows.clear()
