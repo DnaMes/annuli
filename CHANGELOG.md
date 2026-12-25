@@ -22,6 +22,8 @@ The version is the single source of truth in `annuli/__init__.py`.
 - Message HTML is no longer edited after it was sanitised, and message text can no longer use the
   interface's own layout classes, so it cannot cover the page with a fake dialog. The `nh3`
   sanitiser must now be 0.3.7 or newer.
+- MCP tool results are redacted like `annuli export --redact`: API keys, tokens and passwords from
+  old sessions no longer reach the calling agent. `ANNULI_MCP_REDACT=0` returns the original text.
 - Memories that arrive with `annuli bundle import` wait as candidates until you accept them with
   `annuli memory review`; before, agents recalled them at once. Memories your store already holds
   keep their status, and `annuli memory add` and MCP `memory_write` work as before.

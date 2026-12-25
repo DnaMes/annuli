@@ -118,6 +118,21 @@ Add to `~/.cursor/mcp.json`:
 
 NOT VERIFIED against the current Cursor version. The `mcpServers` object with a per-server `command` matches this machine's existing `~/.cursor/mcp.json`, but no Annuli entry was added and Cursor was not restarted against it.
 
+## Secrets in results
+
+The agent that calls these tools is usually a cloud model, so what a tool returns leaves your
+machine. Every result, over stdio and over HTTP, therefore passes through the same redaction as
+`annuli export --redact`: API keys, tokens, passwords in assignments and private keys come back
+as `[REDACTED:<kind>]`. The archive itself is not changed, and the web UI and
+`annuli export` without `--redact` still show the original.
+
+Redaction works on patterns. It misses a secret that does not look like one, such as a short
+password in a sentence, and a search excerpt can hold a fragment of a secret when the excerpt
+starts or ends inside it.
+
+Set `ANNULI_MCP_REDACT=0` (also `false`, `no`, `off`) in the server's environment to get
+unredacted results.
+
 ## Streamable HTTP transport
 
 For hosts that cannot spawn a local process (Cursor over a remote session, a browser-based client, another machine on a private network) the same server can be reached over MCP streamable HTTP. The transport lives in `annuli/interfaces/mcp_http.py`; the tool surface is the identical `create_server()` result, so both transports advertise the same tools.

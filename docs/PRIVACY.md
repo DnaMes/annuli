@@ -178,6 +178,7 @@ Prompt preparation in `annuli/llm/base.py`:
 - `prepare_prompt(text: str) -> tuple[str, int]`: Automatically runs `redact(text)` on user prompt inputs before passing text to any external LLM provider, stripping secret-shaped tokens prior to transmission.
 
 Other send paths:
+- MCP tool results (`annuli/interfaces/mcp_redaction.py`): redacted before they are returned to the calling agent, unless `ANNULI_MCP_REDACT=0` is set.
 - Title generation (`annuli/titles/generator.py`): the transcript excerpt built for a title is run through `redact(text)` before it is sent to the configured provider, including the `gemini-cli` cloud choice.
 - `annuli memory context` (`annuli/services/memory_context.py`): the rendered memory block passes through `redact(text)`. This is output-side cleaning only; the block stays on the machine.
 - `annuli memory import-claude` (`annuli/services/claude_memory_import.py`): titles and bodies are redacted before they are written to the memory store.

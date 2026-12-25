@@ -15,6 +15,7 @@ from typing import Optional
 
 from .. import __version__
 from ..utils.paths import annuli_home
+from .mcp_redaction import redact_tool_result
 
 logger = logging.getLogger(__name__)
 
@@ -107,7 +108,7 @@ class MCPServer:
 
         try:
             handler = self.tools[tool_name]["handler"]
-            result = await handler(arguments)
+            result = redact_tool_result(await handler(arguments))
             return {
                 "jsonrpc": "2.0",
                 "id": request_id,

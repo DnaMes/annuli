@@ -75,6 +75,7 @@ Defaults below are taken from the code. Where a default depends on the call site
 | ANNULI_OLLAMA_NUM_CTX | 8192 | Ollama context window size. Clamped to 2048 to 131072. | annuli/llm/ollama.py |
 | ANNULI_SUMMARY_PROVIDER | empty (none) | Local provider for session summaries (`ollama` or `openai-compatible` with a loopback `ANNULI_LLM_BASE_URL`). | annuli/services/summarize_cli.py |
 | ANNULI_SUMMARY_MODEL | llama3.2 (ollama default) | Model for session summaries. | annuli/services/summarize_cli.py |
+| ANNULI_MCP_REDACT | on | `0`, `false`, `no` or `off` returns MCP results without removing secrets ([MCP.md](MCP.md#secrets-in-results)). | annuli/interfaces/mcp_redaction.py |
 | ANNULI_MCP_ALLOW_SUMMARIZE | off | Enables the MCP summarize tool only when set to `1`. | annuli/interfaces/mcp_tools/summaries.py |
 
 ## Limits and tuning
