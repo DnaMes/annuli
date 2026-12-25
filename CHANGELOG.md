@@ -24,6 +24,9 @@ The version is the single source of truth in `annuli/__init__.py`.
   sanitiser must now be 0.3.7 or newer.
 - MCP tool results are redacted like `annuli export --redact`: API keys, tokens and passwords from
   old sessions no longer reach the calling agent. `ANNULI_MCP_REDACT=0` returns the original text.
+- `annuli-mcp --http` answers at its `--timeout` also when a tool call is blocked in a long query;
+  malformed or absurdly nested requests get a JSON-RPC or HTTP 400 error instead of a 500, and the
+  web UI refuses request bodies above 4 MiB.
 - Memories that arrive with `annuli bundle import` wait as candidates until you accept them with
   `annuli memory review`; before, agents recalled them at once. Memories your store already holds
   keep their status, and `annuli memory add` and MCP `memory_write` work as before.

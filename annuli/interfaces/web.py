@@ -189,6 +189,8 @@ if not _flask_secret:
         "Set FLASK_SECRET_KEY env var for production."
     )
 app.config["SECRET_KEY"] = _flask_secret
+# The largest legitimate body is a noise-rule preview with a pasted message.
+app.config["MAX_CONTENT_LENGTH"] = 4 * 1024 * 1024
 # SameSite=Strict stops cross-site requests from carrying the session cookie.
 # Combined with the _check_local_origin() guard on destructive routes this
 # replaces Flask-WTF CSRF tokens (which don't survive ephemeral SECRET_KEY restarts).
@@ -349,6 +351,14 @@ def _include_automated() -> bool:
 def _invalid_flag(exc: InvalidFlagError):
     """A boolean query parameter with an unknown value is a plain 400 JSON error."""
     return jsonify({"error": str(exc)}), 400
+
+
+@app.errorhandler(RecursionError)
+def _nested_too_deeply(exc: RecursionError):
+    """A JSON body nested beyond the parser's limit is the client's error, not a crash."""
+    if not request.is_json:
+        raise exc
+    return jsonify({"error": "JSON body is nested too deeply"}), 400
 
 
 def _automated_kwargs() -> dict:

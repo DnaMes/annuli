@@ -48,9 +48,15 @@ class MCPServer:
 
     async def handle_request(self, request: dict) -> Optional[dict]:
         """Handle an incoming JSON-RPC request."""
+        if not isinstance(request, dict):
+            return self._error_response(None, -32600, "Invalid Request: expected an object")
         method = request.get("method", "")
-        params = request.get("params", {})
+        params = request.get("params")
         request_id = request.get("id")
+        if params is None:
+            params = {}
+        if not isinstance(params, dict):
+            return self._error_response(request_id, -32602, "Invalid params: expected an object")
 
         if method == "initialize":
             return self._handle_initialize(request_id, params)
@@ -101,9 +107,13 @@ class MCPServer:
     async def _handle_tools_call(self, request_id, params) -> dict:
         """Handle tools/call request."""
         tool_name = params.get("name")
-        arguments = params.get("arguments", {})
+        arguments = params.get("arguments")
+        if arguments is None:
+            arguments = {}
+        if not isinstance(arguments, dict):
+            return self._error_response(request_id, -32602, "Invalid arguments: expected an object")
 
-        if tool_name not in self.tools:
+        if not isinstance(tool_name, str) or tool_name not in self.tools:
             return self._error_response(request_id, -32602, f"Unknown tool: {tool_name}")
 
         try:
@@ -200,7 +210,7 @@ class MCPServer:
                 if response is not None:
                     write_response(response, use_content_length)
 
-            except json.JSONDecodeError as e:
+            except (json.JSONDecodeError, UnicodeDecodeError, RecursionError) as e:
                 error = self._error_response(None, -32700, f"Parse error: {e}")
                 write_response(error, use_content_length)
             except Exception:

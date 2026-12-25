@@ -24,14 +24,15 @@ The archive is private, so the transport is locked down by default:
   behind a trusted proxy) exactly as for the web UI. Foreign ``Host`` -> 400,
   cross-origin -> 403, following ``annuli-web``'s status codes.
 - Request bodies are bounded, in-flight requests are capped and every request
-  has a wall-clock deadline: a timed-out tool call is cancelled and answered
-  with JSON-RPC error ``-32000`` instead of hanging the client.
+  has a wall-clock deadline: the client gets JSON-RPC error ``-32000`` then, also
+  when the tool call is blocked in work that cannot be cancelled.
 - The token is compared in constant time and is never logged or echoed.
 """
 
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
 import hmac
 import logging
 import os
@@ -131,13 +132,41 @@ async def _call_with_timeout(server, payload: dict, timeout: float):
     return await asyncio.wait_for(server.handle_request(payload), timeout=timeout)
 
 
-def _handle_post(server, request_timeout: float) -> Response:
+def _run_with_deadline(server, payload: dict, timeout: float, limiter: threading.Semaphore):
+    """Run one request in its own thread, so blocking work cannot outlast the client's deadline.
+
+    The slot is given back when the work ends, not when the client is answered: Python cannot stop
+    a thread, and freeing the slot early would let abandoned calls pile up without a bound.
+    """
+    outcome: concurrent.futures.Future = concurrent.futures.Future()
+
+    def work() -> None:
+        try:
+            outcome.set_result(asyncio.run(_call_with_timeout(server, payload, timeout)))
+        except BaseException as exc:  # noqa: BLE001 - handed to the waiting request
+            outcome.set_exception(exc)
+        finally:
+            limiter.release()
+
+    try:
+        threading.Thread(target=work, name="annuli-mcp-call", daemon=True).start()
+    except BaseException:
+        limiter.release()
+        raise
+    # A coroutine is cancelled at ``timeout`` and answers just after it; give that a moment.
+    return outcome.result(timeout + 0.25)
+
+
+def _handle_post(server, request_timeout: float, limiter: threading.Semaphore) -> Response:
     """Turn one HTTP POST into one JSON-RPC request/response round trip."""
     if not request.is_json:
         return _rpc_error_response(
             None, -32600, "Content-Type must be application/json", status=415
         )
-    payload = request.get_json(silent=True)
+    try:
+        payload = request.get_json(silent=True)
+    except RecursionError:  # nested far beyond any real request
+        payload = None
     if payload is None:
         return _rpc_error_response(None, -32700, "Parse error: body is not valid JSON", status=400)
     if not isinstance(payload, dict) or payload.get("jsonrpc") != "2.0" or "method" not in payload:
@@ -145,9 +174,16 @@ def _handle_post(server, request_timeout: float) -> Response:
             None, -32600, "Invalid Request: expected a JSON-RPC 2.0 request object", status=400
         )
 
+    if not limiter.acquire(blocking=False):
+        logger.warning("Rejecting MCP HTTP request: too many requests already in flight")
+        busy = _rpc_error_response(
+            payload.get("id"), -32000, "Server busy: too many concurrent requests", status=503
+        )
+        busy.headers["Retry-After"] = "1"
+        return busy
     try:
-        response = asyncio.run(_call_with_timeout(server, payload, request_timeout))
-    except asyncio.TimeoutError:
+        response = _run_with_deadline(server, payload, request_timeout, limiter)
+    except (asyncio.TimeoutError, concurrent.futures.TimeoutError):
         logger.warning(
             "MCP HTTP request timed out after %ss (method=%r)",
             request_timeout,
@@ -223,19 +259,7 @@ def create_http_app(
 
     @app.route(mcp_path, methods=["POST"])
     def handle_mcp_post() -> Response:
-        if not limiter.acquire(blocking=False):
-            logger.warning(
-                "Rejecting MCP HTTP request: %s request(s) already in flight", max_concurrent
-            )
-            response = _rpc_error_response(
-                None, -32000, "Server busy: too many concurrent requests", status=503
-            )
-            response.headers["Retry-After"] = "1"
-            return response
-        try:
-            return _handle_post(server, request_timeout)
-        finally:
-            limiter.release()
+        return _handle_post(server, request_timeout, limiter)
 
     @app.errorhandler(405)
     def method_not_allowed(_exc) -> Response:
