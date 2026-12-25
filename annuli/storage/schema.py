@@ -19,6 +19,7 @@ from __future__ import annotations
 import logging
 import re
 import sqlite3
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import List, Tuple
@@ -633,13 +634,36 @@ MIGRATIONS: List[Tuple[int, str, str]] = [
 SCHEMA_VERSION = MIGRATIONS[-1][0]
 
 
+#: How long a migration waits for another process's migration of the same store. Longer
+#: than the normal busy_timeout: adding indexes to a large archive can take a while.
+_MIGRATION_LOCK_TIMEOUT_MS = 60_000
+
+
+def enable_wal(conn: sqlite3.Connection) -> None:
+    """Switch the store to WAL, waiting for other connections that do the same (#223).
+
+    Leaving the rollback journal needs an exclusive lock, and SQLite reports BUSY there
+    without calling the busy handler when two connections on a new file switch at once.
+    """
+    deadline = time.monotonic() + 5
+    while True:
+        try:
+            conn.execute("PRAGMA journal_mode = WAL")
+            return
+        except sqlite3.OperationalError as exc:
+            busy = exc.sqlite_errorcode & 0xFF == sqlite3.SQLITE_BUSY
+            if not busy or time.monotonic() >= deadline:
+                raise
+            time.sleep(0.01)
+
+
 def open_connection(path: Path) -> sqlite3.Connection:
     """Open a connection with PRAGMAs sensible for our workload.
 
     - ``isolation_level=None`` puts the connection in autocommit mode, which
       we want so that PRAGMAs run immediately and ``executescript()`` can
       contain DDL without colliding with Python's implicit BEGIN. The
-      migration runner brackets each step in its own explicit BEGIN/COMMIT.
+      migration runner brackets the whole upgrade in its own BEGIN/COMMIT.
     - WAL gives concurrent readers + a writer (web UI reads while syncs run).
     - foreign_keys must be enabled per-connection — SQLite default is OFF.
     """
@@ -652,7 +676,7 @@ def open_connection(path: Path) -> sqlite3.Connection:
     except OSError:
         pass
     conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode = WAL")
+    enable_wal(conn)
     conn.execute("PRAGMA synchronous = NORMAL")
     conn.execute("PRAGMA foreign_keys = ON")
     # busy_timeout makes a concurrent writer wait instead of failing
@@ -753,6 +777,8 @@ def _run_migration_sql(conn: sqlite3.Connection, sql: str) -> None:
     runner. So each ADD COLUMN is checked against the live schema first.
     """
     for statement in _split_statements(sql):
+        if statement.upper() in ("BEGIN IMMEDIATE", "COMMIT"):
+            continue  # migration 29 brackets itself; the runner's transaction covers it
         match = _ALTER_ADD_COLUMN.search(statement)
         if match:
             table, column = match.group(1), match.group(2)
@@ -764,28 +790,29 @@ def _run_migration_sql(conn: sqlite3.Connection, sql: str) -> None:
 def apply_migrations(conn: sqlite3.Connection) -> int:
     """Apply every pending migration in order. Returns the new current version.
 
-    Guarantee (NOT a full rollback): the DDL of a migration runs in autocommit
-    mode, before the bookkeeping transaction, so it is NOT rolled back. If a
-    step fails part-way, the DDL already executed stays applied, while the
-    ``schema_version`` row for that migration is never written. The version is
-    bumped only after the DDL and the bookkeeping insert both succeed.
+    All pending migrations and their ``schema_version`` rows run in one
+    ``BEGIN IMMEDIATE`` transaction, and the version is read again once the lock is
+    held. Threads and processes that open the same new or outdated store together
+    therefore queue up: the first one migrates, the others find nothing left to do,
+    and no reader sees a half-built schema (#223).
 
-    Recovery: every migration step is idempotent (``CREATE ... IF NOT EXISTS``,
-    and ``ALTER TABLE ... ADD COLUMN`` guarded by ``_run_migration_sql``), so a
-    failed run is safe to re-run. The re-run skips what already exists, finishes
-    the remaining DDL, and records the version. Running it on an up-to-date DB
-    is a no-op.
+    A failed step rolls the whole run back, so it is safe to re-run. Steps stay
+    idempotent (``CREATE ... IF NOT EXISTS``, ``ADD COLUMN`` guarded by
+    ``_run_migration_sql``) for stores that an older Annuli left half-migrated.
+    Running it on an up-to-date DB is a no-op that takes no lock.
     """
     applied = current_version(conn)
-    for version, description, sql in MIGRATIONS:
-        if version <= applied:
-            continue
-        # Run the DDL first (autocommit, idempotent per step), then record the
-        # bookkeeping insert in its own short transaction. executescript's
-        # implicit COMMIT would otherwise close a BEGIN started here.
-        try:
+    if applied >= MIGRATIONS[-1][0]:
+        return applied
+    busy_timeout = conn.execute("PRAGMA busy_timeout").fetchone()[0]
+    conn.execute(f"PRAGMA busy_timeout = {_MIGRATION_LOCK_TIMEOUT_MS}")
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        applied = current_version(conn)
+        for version, description, sql in MIGRATIONS:
+            if version <= applied:
+                continue
             _run_migration_sql(conn, sql)
-            conn.execute("BEGIN")
             conn.execute(
                 "INSERT INTO schema_version(version, description, applied_at) VALUES (?, ?, ?)",
                 (
@@ -794,15 +821,17 @@ def apply_migrations(conn: sqlite3.Connection) -> int:
                     datetime.now(timezone.utc).isoformat(timespec="seconds"),
                 ),
             )
-            conn.execute("COMMIT")
-        except sqlite3.Error:
-            # Best-effort rollback; if no tx is open this is a noop in autocommit.
-            try:
-                conn.execute("ROLLBACK")
-            except sqlite3.OperationalError:
-                pass
-            raise
-        applied = version
+            applied = version
+        conn.execute("COMMIT")
+    except BaseException:
+        # Best-effort rollback; if no tx is open this is a noop in autocommit.
+        try:
+            conn.execute("ROLLBACK")
+        except sqlite3.OperationalError:
+            pass
+        raise
+    finally:
+        conn.execute(f"PRAGMA busy_timeout = {busy_timeout}")
     return applied
 
 

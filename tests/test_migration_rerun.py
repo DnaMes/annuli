@@ -1,9 +1,7 @@
 """A migration run that fails part-way can be re-run to the latest schema version.
 
-Migration DDL runs in autocommit mode before the bookkeeping transaction, so a
-failure after the first DDL statement leaves that statement applied while the
-version stays put. The runner must recover on a plain re-run because every step
-is idempotent.
+The whole run is one transaction (#223), so a failure after the first DDL statement
+leaves neither that statement nor a version row behind, and a plain re-run succeeds.
 """
 
 from __future__ import annotations
@@ -54,9 +52,9 @@ def test_failed_migration_run_can_be_rerun_to_latest(tmp_path, monkeypatch):
         apply_migrations(failing)  # type: ignore[arg-type]
     assert failing.fired
 
-    # Real guarantee: the version is not bumped, and the first DDL stays applied.
+    # The version is not bumped and the first DDL is rolled back with it.
     assert current_version(conn) == TARGET_VERSION - 1
-    assert "origin" in _columns(conn, "sessions")
+    assert "origin" not in _columns(conn, "sessions")
     assert "parent_session_id" not in _columns(conn, "sessions")
 
     # Plain re-run must succeed and reach the latest version.
