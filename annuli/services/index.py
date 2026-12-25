@@ -23,6 +23,10 @@ from .extraction import build_search_index
 
 logger = logging.getLogger(__name__)
 
+# The first page load of a new archive sends several requests at once; one of them
+# builds the index and the others wait for it instead of extracting everything again.
+_BUILD_LOCK = threading.Lock()
+
 
 # --- Deleted Session IDs ---
 
@@ -617,10 +621,6 @@ def _load_index_from_v2(index_path: Path, deleted: set[str]) -> Optional[dict]:
 
 
 # --- Index Loading ---
-
-# The first page load of a new archive sends several requests at once; one of them
-# builds the index and the others wait for it instead of extracting everything again.
-_BUILD_LOCK = threading.Lock()
 
 
 def load_index(
