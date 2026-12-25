@@ -119,11 +119,14 @@ def embed_sessions(
     written = 0
     deadline = time.monotonic() + budget_seconds if budget_seconds else None
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    # One short transaction per session, never across embed_text(): the web UI runs this pass
+    # in the background, and a write lock held for the whole pass would fail its other writes.
     try:
         conn.execute("BEGIN")
         for sid in vanished:
             conn.execute("DELETE FROM session_embeddings WHERE session_id = ?", (sid,))
             conn.execute("DELETE FROM session_embedding_meta WHERE session_id = ?", (sid,))
+        conn.execute("COMMIT")
 
         skipped = 0
         for idx, (sid, text) in enumerate(to_embed):
@@ -134,6 +137,7 @@ def embed_sessions(
             if vector is None:
                 continue  # empty text or a transient embed failure — FTS covers it
             # vec0 has no working OR REPLACE — updates are DELETE + INSERT.
+            conn.execute("BEGIN")
             conn.execute("DELETE FROM session_embeddings WHERE session_id = ?", (sid,))
             conn.execute(
                 "INSERT INTO session_embeddings(session_id, model, embedding) VALUES (?, ?, ?)",
@@ -145,9 +149,8 @@ def embed_sessions(
                 "(session_id, source_mtime_ns, model, created) VALUES (?, ?, ?, ?)",
                 (sid, mtime, DEFAULT_MODEL, now),
             )
+            conn.execute("COMMIT")
             written += 1
-        # Commit whatever we managed — progress survives a budget stop.
-        conn.execute("COMMIT")
         if skipped:
             logger.info(
                 "Embedding budget (%.0fs) reached: %d written, %d deferred to the next pass",
@@ -161,5 +164,4 @@ def embed_sessions(
             conn.execute("ROLLBACK")
         except sqlite3.OperationalError:
             pass
-        return 0
     return written

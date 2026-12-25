@@ -5,6 +5,8 @@ The version is the single source of truth in `annuli/__init__.py`.
 
 ## [Unreleased]
 
+## [2.7.0] - 2026-12-25
+
 ### Security
 
 - With the `semantic` extra, and in the Docker image, a dependency (ONNX Runtime) uploaded usage
@@ -53,6 +55,9 @@ Stored sessions of the tools below are read again on the next sync when their fi
 
 ### Fixed
 
+- Opening the web UI before the first `annuli export` no longer leaves an empty page until the
+  embedding model is downloaded, and neither does the first search. The model loads in the
+  background; until it is there, search uses the full-text index.
 - The first start is safe when the web UI, the CLI, the worker and the MCP server open a new or
   outdated archive at the same moment. The store is created or upgraded once, in one step; before,
   some requests failed with `UNIQUE constraint failed: schema_version.version`,

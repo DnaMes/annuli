@@ -199,7 +199,8 @@ def test_bulk_delete_tombstones_and_sanitises_next(monkeypatch, tmp_path):
     fake_output.mkdir()
     index_path = fake_output / "index.json"
     deleted_path = fake_output / "deleted_sessions.json"
-    export_a = fake_output / "a.md"
+    export_a = fake_output / "projects" / "demo" / "claude-code" / f"2026-01-01_a_{_LIST_ID}.md"
+    export_a.parent.mkdir(parents=True)
     export_a.write_text("# a", encoding="utf-8")
     index_path.write_text(
         json.dumps(

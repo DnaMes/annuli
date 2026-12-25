@@ -16,6 +16,7 @@ from flask import Flask, Response, g, has_request_context, jsonify, request
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from annuli.extractors.factory import get_all_extractors
+from annuli.storage.embeddings import defer_model_load
 from annuli.utils.formatting import escape_snippet_html
 from annuli.utils.security import quote_for_shell
 from annuli.utils.text_processing import format_thinking
@@ -700,6 +701,7 @@ def start_web_ui(port=5000, host="127.0.0.1", debug=False):
     clear_index_cache()
     clear_sessions_cache()
     logger.info("Cache cleared on startup")
+    defer_model_load()  # the first page must not wait for the model download
     skip_reverse_dns_on_bind()  # a reverse lookup made macOS start ~35 s late
     app.run(host=host, port=port, debug=debug)
 
