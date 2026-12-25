@@ -66,9 +66,9 @@ def test_stored_legacy_path_reanchors_under_new_home(tmp_path, monkeypatch):
     from annuli.interfaces import web_data
 
     home = tmp_path / ".annuli"
-    target = home / "projects" / "p" / "s.md"
+    target = home / "projects" / "p" / "claude-code" / "2026-01-01_t_s.md"
     target.parent.mkdir(parents=True)
     target.write_text("x")
     monkeypatch.setattr(web_data, "OUTPUT_DIR", home)
-    stored = "/home/someone/.lore/projects/p/s.md"
+    stored = "/home/someone/.lore/projects/p/claude-code/2026-01-01_t_s.md"
     assert web_data.resolve_export_path(stored) == target.resolve()

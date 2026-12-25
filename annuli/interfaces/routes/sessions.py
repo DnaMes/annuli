@@ -1416,7 +1416,7 @@ def export_session(session_id):
         }
         if want_redact:
             headers["X-Annuli-Redactions"] = str(redactions)
-        return Response(body, mimetype="text/_web.markdown", headers=headers)
+        return Response(body, mimetype="text/markdown", headers=headers)
 
     if session_meta:
         export_path = _web.resolve_export_path(session_meta.get("export_path"))
@@ -1427,7 +1427,7 @@ def export_session(session_id):
                 return _markdown_response(result.text, result.count)
             return Response(
                 body,
-                mimetype="text/_web.markdown",
+                mimetype="text/markdown",
                 headers={"Content-Disposition": f'attachment; filename="{export_path.name}"'},
             )
 

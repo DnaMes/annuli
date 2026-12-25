@@ -61,7 +61,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 from uuid import uuid4
 
 from .. import __version__
-from ..utils.paths import restrict_file
+from ..utils.paths import locate_export, restrict_file, sanitize_filename
 from .backup import (
     DB_MEMBER,
     MANIFEST_NAME,
@@ -515,6 +515,13 @@ def import_bundle(
                 _install_snapshot(snapshot, store)
                 conn = open_v2_connection(store)
                 try:
+                    for row in conn.execute(
+                        "SELECT id, export_path FROM sessions WHERE export_path IS NOT NULL"
+                    ).fetchall():
+                        conn.execute(
+                            "UPDATE sessions SET export_path = ? WHERE id = ?",
+                            (_local_export_path(row[1], output_dir, str(row[0])), row[0]),
+                        )
                     _record_import(conn, bundle_sha, report)
                     # The installed snapshot carries the *source* machine's
                     # generated_at, so against a local index.json the reader would
@@ -697,6 +704,18 @@ def _extract_member(bundle: Path, member: str, destination: Path) -> None:
             shutil.copyfileobj(source, target)
 
 
+def _local_export_path(value: Any, output_dir: Path, session_id: str) -> Optional[str]:
+    """The export of ``session_id`` in this data directory, or None.
+
+    Export files do not travel in a bundle, so its paths are only a hint: kept when they name
+    this session's own export file here, dropped otherwise.
+    """
+    found = locate_export(value, output_dir) if isinstance(value, str) else None
+    if found and found.name.endswith(f"_{sanitize_filename(session_id)[-12:]}.md"):
+        return str(found)
+    return None
+
+
 def _merge_into(target_dir: Path, snapshot: Path, report: ImportReport, *, bundle_sha: str) -> None:
     """Merge the snapshot into the store at ``target_dir`` in one transaction."""
     conn = open_v2_connection(v2_db_path(target_dir))
@@ -705,7 +724,7 @@ def _merge_into(target_dir: Path, snapshot: Path, report: ImportReport, *, bundl
         try:
             conn.execute("BEGIN IMMEDIATE")
             try:
-                _Merger(conn, report).run()
+                _Merger(conn, report, target_dir).run()
                 if not report.dry_run:
                     _record_import(conn, bundle_sha, report)
                     # The merge writes session rows outside the index build, so the
@@ -731,8 +750,9 @@ class _Merger:
     are only meaningful inside the archive they came from.
     """
 
-    def __init__(self, conn: sqlite3.Connection, report: ImportReport) -> None:
+    def __init__(self, conn: sqlite3.Connection, report: ImportReport, output_dir: Path) -> None:
         self.conn = conn
+        self.output_dir = output_dir
         self.report = report
         self.provenance = report.manifest.provenance
         self.revision_map: Dict[int, int] = {}
@@ -920,6 +940,7 @@ class _Merger:
             source_record_id=record_id,
             content_sha256=digest,
             copy_of_session_id=copy_of,
+            export_path=_local_export_path(values.get("export_path"), self.output_dir, store_id),
         )
         names = tuple(values)
         self.conn.execute(

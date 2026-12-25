@@ -13,6 +13,9 @@ The version is the single source of truth in `annuli/__init__.py`.
   [docs/PRIVACY.md](docs/PRIVACY.md) says what was sent and which files are left over.
 - The embedding model is stored in `~/.cache/annuli/fastembed` instead of the shared temp directory,
   so it is downloaded once more. `FASTEMBED_CACHE_PATH` still overrides the place.
+- Export and Delete in the web UI only ever touch a session's Markdown export. A path stored with a
+  session can no longer make them serve or remove another file of the data directory, and
+  `annuli bundle import` drops export paths that do not name the session's own export.
 
 ## [2.6.0] - 2026-12-24
 
