@@ -5,6 +5,10 @@ The version is the single source of truth in `annuli/__init__.py`.
 
 ## [Unreleased]
 
+### Added
+
+- `/search` page with tool, project and date filters, highlighted snippets, semantic match badges and pagination; Ctrl+K opens it.
+
 ## [2.7.0] - 2026-12-25
 
 ### Security
