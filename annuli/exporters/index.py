@@ -329,7 +329,7 @@ class IndexBuilder:
     def _open_legacy_sqlite(self) -> sqlite3.Connection:
         """Open the legacy ``index.sqlite``, creating its schema if absent.
 
-        The rows are replaced in ``_MultiWriter._flush_legacy``. Clearing them here
+        The rows are replaced in ``_MultiWriter._replace_legacy_rows``. Clearing them here
         would hold the write lock for the whole extraction, and a second build (web
         UI, CLI, MCP server) would fail with "database is locked" (#223).
         """
@@ -650,15 +650,14 @@ class _MultiWriter:
         self._full_reused_ids.add(session.session_id)
         self._v2_add(lambda: self.v2.add_reused_full(session))
 
-    def _flush_legacy(self) -> None:
+    def _replace_legacy_rows(self) -> None:
+        """Replace the whole legacy index with this build's rows. Called once, by finalize()."""
         self.legacy_conn.execute("DELETE FROM sessions")
         self.legacy_conn.execute("DELETE FROM sessions_fts")
         if self._legacy_rows:
             self.legacy_conn.executemany(_LEGACY_SESSION_INSERT, self._legacy_rows)
-            self._legacy_rows.clear()
         if self._legacy_fts_rows:
             self.legacy_conn.executemany(_LEGACY_FTS_INSERT, self._legacy_fts_rows)
-            self._legacy_fts_rows.clear()
 
     def finalize(self) -> None:
         # Seed reused entries now (after any refresh stream + reused_session
@@ -687,7 +686,7 @@ class _MultiWriter:
         restrict_file(self.builder.index_path)  # 0600 — index.json holds content
 
         # Legacy sqlite — write all buffered rows (reused-first) + commit.
-        self._flush_legacy()
+        self._replace_legacy_rows()
         self.legacy_conn.commit()
 
         # v2 store — commit + post-commit embed (best-effort).
