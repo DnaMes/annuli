@@ -6,7 +6,7 @@ This document describes how Annuli handles session data, where local data is rea
 
 Annuli operates as a local-first archive and manager for AI coding assistant sessions. It reads session histories from the directories where tools write them on the local filesystem and writes its own unified archive under `~/.annuli` (customizable via the `--output-dir` option).
 
-By default, Annuli uploads nothing. Core features run entirely on the local machine without internet access:
+By default, Annuli uploads nothing. The optional semantic search downloads its model once (see [Semantic search model](#semantic-search-model-fastembed)); up to 2.6.0 it also caused an upload by a dependency (see [ONNX Runtime telemetry](#onnx-runtime-telemetry-semantic-extra-up-to-260)). Core features run entirely on the local machine without internet access:
 - Indexing and archiving session transcripts
 - Full-text search (SQLite FTS5)
 - Local web interface (`annuli-web`)
@@ -86,7 +86,7 @@ Annuli enforces strict owner-only permissions on POSIX systems via utility funct
 
 ## Outbound network and provider data sharing
 
-By default, Annuli does not make outbound network connections. External network requests occur only when a user explicitly invokes an LLM command and selects a provider.
+Without the `semantic` extra, Annuli makes no outbound network connection on its own: requests occur only when a user explicitly invokes an LLM command and selects a provider. With the extra, the embedding model is downloaded from Hugging Face the first time something needs it (see [Semantic search model](#semantic-search-model-fastembed)).
 
 Every non-local provider (gemini, gemini-cli, openrouter, jev, and ollama when `OLLAMA_HOST` resolves off-host) requires an explicit cloud opt-in: `--allow-cloud` or `ANNULI_ALLOW_CLOUD=1` (also `true` or `yes`). The gate is `require_cloud_opt_in` in `annuli/services/summarize_cli.py`; the same refusal is enforced again in the library layer, so programmatic users cannot bypass it: `get_provider()` in `annuli/llm/factory.py`, `run_improve` in `annuli/services/improve.py` and `TitleGenerator` in `annuli/titles/generator.py` raise `CloudOptInRequired` for a non-local provider without the opt-in. `ollama` counts as local only on a loopback host. The CLI gate runs in `analyze`, `knowledge`, `format`, `summarize`, `improve` and `generate-titles`, and in the session handoff (`annuli-session switch`, `annuli-session continue` and the MCP `switch_to_tool` when the target tool is `gemini` or `codex`), so every path that can send session text to a non-local provider requires the opt-in. Without it the command prints an error naming both options and exits with code 2 before anything is sent. `--dry-run` sends nothing and is not gated.
 
@@ -132,17 +132,29 @@ annuli/services/discovery.py:56:        logger.warning("Could not record discove
 Analysis of matches:
 1. `urlopen`: Used only in `annuli/interfaces/live_probe.py` for healthcheck probing of configured local or target endpoints in diagnostic tooling, and in `annuli/llm/openrouter.py` when sending API requests to OpenRouter.
 2. `requests.` and `httpx`: No imports exist anywhere in the `annuli` package.
-3. `telemetry`: The word is used strictly to refer to in-memory counters and local diagnostic records (tracking malformed transcript lines, unknown message types, and per-tool scan counts saved to `last_discovery.json` for display in `annuli check`).
+3. `telemetry`: In Annuli's own code the word refers to in-memory counters and local diagnostic records (tracking malformed transcript lines, unknown message types, and per-tool scan counts saved to `last_discovery.json` for display in `annuli check`).
 
-Verification: Annuli contains no telemetry collectors, usage metrics reporting, tracking beacons, crash uploaders, or phone-home routines.
+Annuli's own code contains no telemetry collectors, usage metrics reporting, tracking beacons, crash uploaders, or phone-home routines. A search of Annuli's code says nothing about its dependencies, and one of them did send data; see the next section.
+
+### ONNX Runtime telemetry (`semantic` extra, up to 2.6.0)
+
+Earlier versions of this page said that nothing phones home. With the `semantic` extra, and in the Docker image, that was wrong up to and including 2.6.0:
+
+- **What happened:** the extra installs `fastembed`, which loads ONNX Runtime. Its wheels (checked with 1.31.0) upload usage events to Microsoft (`mobile.events.data.microsoft.com`) as soon as the module is loaded. Annuli loaded it when it checked whether semantic search was available, for example when a page of the web UI or a memory search opened.
+- **What the event holds:** a device id, operating system and kernel, processor model, memory size, and the full path of the Python interpreter, which usually contains the user name. No session content was seen in it.
+- **Who was not affected:** installations without the `semantic` extra.
+- **What changed:** Annuli sets `ORT_DISABLE_TELEMETRY=1` before ONNX Runtime can load, in every command, the web UI, the MCP server, the worker and the Docker image. With it, no connection is attempted. A value you set yourself is kept, so `ORT_DISABLE_TELEMETRY=0` turns the upload back on.
+- **Left-over files:** `~/.cache/Microsoft/DeveloperTools/.onnxruntime/` (device id and event queue) can be deleted if no other program uses it.
+- **Limit:** a program of yours that imports `onnxruntime` before `annuli` has to set the variable itself.
 
 ## Semantic search model (fastembed)
 
 Annuli provides optional vector embeddings for semantic search over agent memory entries (`annuli[semantic]` extra). This implementation is located in `annuli/storage/embeddings.py`.
 
 - Default model: `BAAI/bge-small-en-v1.5` (producing 384-dimensional float vectors).
-- Network download: The model is initialized via `fastembed.TextEmbedding(model_name=DEFAULT_MODEL)`. On first use, `fastembed` downloads the model weights from the Hugging Face Hub (`https://huggingface.co/` repository `qdrant/bge-small-en-v1.5` / `BAAI/bge-small-en-v1.5`).
-- Local cache: Downloaded model weights are stored by `fastembed` in a local cache directory, defaulting to `/tmp/fastembed_cache` (or configured via the `FASTEMBED_CACHE_PATH` environment variable).
+- Network download: the first operation that needs a vector (a semantic search, a memory recall, a sync that embeds) downloads the model weights (about 70 MB) from the Hugging Face Hub (`https://huggingface.co/`, repository `Qdrant/bge-small-en-v1.5-onnx-Q`) without asking. Hugging Face sees your IP address and the library versions in the user agent; no session text is sent. Embeddings are then computed locally. The Docker image contains the model already.
+- To prevent the download, leave out the `semantic` extra, or set `HF_HUB_OFFLINE=1`; search then uses keywords only until a model is in the cache.
+- Local cache: the weights are stored in `~/.cache/annuli/fastembed` (`$XDG_CACHE_HOME/annuli/fastembed` when set), readable by the owner only, or in the directory named by `FASTEMBED_CACHE_PATH`. Up to 2.6.0 the default was `/tmp/fastembed_cache`, which other users of the machine could prepare; the model is downloaded once more after the update.
 - Offline fallback: If `fastembed` is not installed or unable to download the model, `embeddings_available()` returns `False` and Annuli automatically falls back to SQLite FTS5 lexical search.
 
 ## Redaction and input validation
@@ -166,6 +178,7 @@ Prompt preparation in `annuli/llm/base.py`:
 - `prepare_prompt(text: str) -> tuple[str, int]`: Automatically runs `redact(text)` on user prompt inputs before passing text to any external LLM provider, stripping secret-shaped tokens prior to transmission.
 
 Other send paths:
+- MCP tool results (`annuli/interfaces/mcp_redaction.py`): redacted before they are returned to the calling agent, unless `ANNULI_MCP_REDACT=0` is set.
 - Title generation (`annuli/titles/generator.py`): the transcript excerpt built for a title is run through `redact(text)` before it is sent to the configured provider, including the `gemini-cli` cloud choice.
 - `annuli memory context` (`annuli/services/memory_context.py`): the rendered memory block passes through `redact(text)`. This is output-side cleaning only; the block stays on the machine.
 - `annuli memory import-claude` (`annuli/services/claude_memory_import.py`): titles and bodies are redacted before they are written to the memory store.

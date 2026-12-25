@@ -14,6 +14,7 @@ explicit opt-in via --allow-cloud or ANNULI_ALLOW_CLOUD=1 (or true/yes).
 
 import argparse
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -196,7 +197,7 @@ def switch_to_tool(tool: str, context: str, allow_cloud: bool = False):
     print(f"\n🚀 Switching to {tool}...\n")
     if context_path is not None:
         print(f"Context: {context_path}")
-    print(f"Command: {' '.join(cmd)}\n")
+    print(f"Command: {shlex.join(cmd)}\n")
 
     try:
         executable = get_safe_executable(switch_tool)

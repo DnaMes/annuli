@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import inspect
+import os
+import tempfile
 
 import pytest
 
@@ -18,6 +20,10 @@ def _isolated_home(tmp_path_factory, monkeypatch):
     ``HOME`` themselves; that runs after this fixture and wins.
     """
     monkeypatch.setenv("HOME", str(tmp_path_factory.mktemp("home")))
+    # One model download for the whole suite, not one per test home.
+    if not os.environ.get("FASTEMBED_CACHE_PATH"):
+        shared = os.path.join(tempfile.gettempdir(), "fastembed_cache")
+        monkeypatch.setenv("FASTEMBED_CACHE_PATH", shared)
 
 
 @pytest.fixture(autouse=True)
