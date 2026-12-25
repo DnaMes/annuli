@@ -118,6 +118,21 @@ Add to `~/.cursor/mcp.json`:
 
 NOT VERIFIED against the current Cursor version. The `mcpServers` object with a per-server `command` matches this machine's existing `~/.cursor/mcp.json`, but no Annuli entry was added and Cursor was not restarted against it.
 
+## Secrets in results
+
+The agent that calls these tools is usually a cloud model, so what a tool returns leaves your
+machine. Every result, over stdio and over HTTP, therefore passes through the same redaction as
+`annuli export --redact`: API keys, tokens, passwords in assignments and private keys come back
+as `[REDACTED:<kind>]`. The archive itself is not changed, and the web UI and
+`annuli export` without `--redact` still show the original.
+
+Redaction works on patterns. It misses a secret that does not look like one, such as a short
+password in a sentence, and a search excerpt can hold a fragment of a secret when the excerpt
+starts or ends inside it.
+
+Set `ANNULI_MCP_REDACT=0` (also `false`, `no`, `off`) in the server's environment to get
+unredacted results.
+
 ## Streamable HTTP transport
 
 For hosts that cannot spawn a local process (Cursor over a remote session, a browser-based client, another machine on a private network) the same server can be reached over MCP streamable HTTP. The transport lives in `annuli/interfaces/mcp_http.py`; the tool surface is the identical `create_server()` result, so both transports advertise the same tools.
@@ -178,7 +193,7 @@ The archive is private, so the transport refuses the obvious accidents instead o
 - **Bearer auth.** With a token configured, every request needs `Authorization: Bearer <token>`; missing or wrong gets `401` with `WWW-Authenticate: Bearer` and JSON-RPC error `-32001`. The comparison is constant time.
 - **Host allowlist.** A `Host` header naming a foreign domain is rejected with `400`, using the same allowlist as `annuli-web` (`annuli/interfaces/web_utils.py`: loopback names, the bind host, `ANNULI_ALLOWED_HOSTS`, and the hosts of `ANNULI_PUBLIC_ORIGINS`).
 - **Origin policy.** When an `Origin` header is present it must name this server's own origin (or a `ANNULI_PUBLIC_ORIGINS` entry while `TRUSTED_PROXY` is set); anything else is `403`. MCP clients and `curl` send no `Origin` and are unaffected.
-- **Bounded requests.** Bodies are capped at 1 MiB (`413` above), 4 requests may be in flight at once (`503` with `Retry-After: 1` above), and every request has the `--timeout` deadline: a tool call still running then is cancelled and answered with JSON-RPC error `-32000` instead of hanging the client.
+- **Bounded requests.** Bodies are capped at 1 MiB (`413` above), 4 requests may be in flight at once (`503` with `Retry-After: 1` above), and every request has the `--timeout` deadline: a tool call still running then is answered with JSON-RPC error `-32000` instead of hanging the client. Work that cannot be interrupted, such as a long database query, keeps its place among the 4 until it ends.
 - **No secrets in logs.** The token is never logged or echoed; the startup line names the origin and whether auth is required, not the token.
 
 The HTTP listener is Werkzeug's threaded server, the same one `annuli-web` uses for local/dev use. For anything beyond a trusted network, terminate TLS in a reverse proxy and set `ANNULI_PUBLIC_ORIGINS` (with `TRUSTED_PROXY=1`) so the proxy's host and origin are the allowed ones.

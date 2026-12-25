@@ -75,6 +75,84 @@ def atomic_write_text(path: Path, content: str) -> None:
         raise
 
 
+# Export files are named "<date>_<title>_<id>.md" inside "projects/", so none of
+# these prefixes can belong to an export. Store and control files never can.
+_PROTECTED_NAME_PREFIXES = (
+    "index",
+    "ignored",
+    "deleted_sessions",
+    "title_cache",
+    "memory",
+    "memories",
+    "opencode_state",
+    "rules",
+)
+
+# Export-file heuristic, mirroring MarkdownExporter._candidate_path
+# (annuli/exporters/markdown.py): the exporter writes
+# <root>/projects/<project dir>/<tool dir>/<YYYY-MM-DD>_<title>_<id>.md.
+# Both the basename pattern and the directory layout are checked, so a stray
+# .md anywhere else in the archive (e.g. backups/notes.md) is never served or deleted.
+_EXPORT_FILENAME_RE = re.compile(r"^\d{4}-\d{2}-\d{2}_.+_.+\.md$")
+_EXPORT_LAYOUT_DIR = "projects"
+_EXPORT_LAYOUT_DEPTH = 4  # projects/<project dir>/<tool dir>/<filename>
+
+
+def confined_export_path(export_path: str | Path, export_root: Path) -> Path | None:
+    """Return the resolved export file behind ``export_path``, or ``None`` to refuse.
+
+    The one check before a stored path is served, read or deleted. An export is a regular ``.md`` file under ``export_root`` whose basename
+    matches the exporter's naming scheme and whose path follows the exporter's
+    ``projects/<project>/<tool>/`` layout (``export_path`` always comes from an
+    index entry, which is the source of the path). Anything else — including
+    store and control file names — is refused. A symlink at the entry is
+    refused outright; parent directories are resolved, so a link chain that
+    leaves the root is refused as well.
+    """
+    root = export_root.expanduser().resolve()
+    raw = Path(export_path).expanduser()
+    try:
+        if raw.is_symlink():
+            return None
+        resolved = raw.resolve()
+    except (OSError, RuntimeError):
+        return None
+    if not resolved.is_relative_to(root) or resolved.parent == root:
+        return None
+    if resolved.suffix != ".md" or resolved.name.endswith(("-wal", "-shm")):
+        return None
+    if not _EXPORT_FILENAME_RE.match(resolved.name):
+        return None
+    if resolved.name.startswith(_PROTECTED_NAME_PREFIXES):
+        return None
+    relative = resolved.relative_to(root)
+    if len(relative.parts) != _EXPORT_LAYOUT_DEPTH or relative.parts[0] != _EXPORT_LAYOUT_DIR:
+        return None
+    if not resolved.is_file() or resolved.is_symlink():
+        return None
+    return resolved
+
+
+def locate_export(export_path: str | Path | None, export_root: Path) -> Path | None:
+    """:func:`confined_export_path`, also for a path written under another mount or home.
+
+    A host sync records host paths (/home/<user>/.lore/...); a container mounts the same tree
+    elsewhere. The part after the last data-dir name is re-anchored under ``export_root``.
+    """
+    if not export_path:
+        return None
+    found = confined_export_path(export_path, export_root)
+    if found:
+        return found
+    parts = Path(export_path).parts
+    for anchor in (export_root.name, LEGACY_HOME_NAME):
+        if anchor in parts:
+            rest = parts[len(parts) - parts[::-1].index(anchor) :]
+            if rest:
+                return confined_export_path(export_root.joinpath(*rest), export_root)
+    return None
+
+
 def get_current_project(cwd: Optional[Path] = None) -> str:
     """Detect current project directory."""
     if cwd is None:

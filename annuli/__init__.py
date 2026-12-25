@@ -39,3 +39,8 @@ def _adopt_legacy_env() -> None:
 
 
 _adopt_legacy_env()
+
+# The ONNX Runtime wheels (``semantic`` extra) upload usage events to Microsoft as soon as the
+# module is imported. Every entry point imports this package first, so the switch is set in time;
+# a value the user already set wins.
+os.environ.setdefault("ORT_DISABLE_TELEMETRY", "1")

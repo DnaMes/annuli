@@ -1,6 +1,12 @@
 """Tests for POST /api/sessions/<session_id>/resume endpoint."""
 
+import shlex
+from pathlib import Path
+
+import pytest
+
 from annuli.interfaces import web
+from annuli.utils.security import validate_session_id
 
 
 def _index_with_session(session_id: str, tool: str, project: str = "/repo/demo") -> dict:
@@ -142,3 +148,58 @@ def test_resume_modal_js_present_in_session_template():
     assert "closeResumeModal" in html
     assert "copyResumeCmd" in html
     assert "/api/sessions/" in html
+
+
+@pytest.mark.parametrize("tool", ["claude-code", "opencode"])
+@pytest.mark.parametrize(
+    "project",
+    [
+        "/tmp/x$(touch pwned);id",
+        "/tmp/a b",
+        "/tmp/it's `id`",
+        "/tmp/x\ntouch pwned\n",
+        "/tmp/\x1b[201~x",
+    ],
+)
+def test_resume_command_quotes_the_project_path(monkeypatch, tool, project):
+    monkeypatch.setattr(web, "load_index", lambda: _index_with_session("ses-abc123", tool, project))
+    with web.app.test_client() as client:
+        command = client.post("/api/sessions/ses-abc123/resume").get_json()["command"]
+    argv = shlex.split(command)
+    assert argv[0] == "cd" and argv[2] == "&&" and len(argv) == 6, argv
+    assert argv[5] == "ses-abc123"
+    assert command.isprintable()
+    if project.isprintable():
+        assert argv[1] == project
+
+
+def test_copied_thread_and_summary_commands_quote_ids():
+    from annuli.interfaces.web_services import build_thread_detail_payload
+    from annuli.interfaces.web_summary import build_summary_card_context
+
+    evil = "project:x;touch pwned"
+    session = {"id": "s", "tool": "codex", "thread_id": evil, "title": "t"}
+    payload = build_thread_detail_payload(
+        evil, [session], lambda _tool: [], str, str, lambda _tool: {}
+    )
+    assert shlex.split(payload["continue_cmd"])[-1] == evil
+
+    template = web._template_env().from_string("{{ value | quote_for_shell }}")
+    assert template.render(value=evil) == "&#39;project:x;touch pwned&#39;"
+    session_page = (web.TEMPLATES_DIR / "session.html").read_text(encoding="utf-8")
+    assert "session.thread_id | quote_for_shell" in session_page
+
+    card = build_summary_card_context(Path("/nonexistent"), "a;id", None, [])
+    assert shlex.split(card["summary_cli_command"])[-1] == "a;id"
+
+
+@pytest.mark.parametrize(
+    "bad", ["--dangerously-skip-permissions", "-xxxxxxxx", "abcdefgh\n", "a" * 8 + ";id"]
+)
+def test_ids_that_read_as_options_or_carry_a_newline_are_invalid(bad):
+    assert not validate_session_id(bad)
+
+
+def test_ordinary_ids_stay_valid():
+    for good in ("ses_abc12345", "_abcdefgh", "local-" + "a" * 64, "demo-01-invoice-parser"):
+        assert validate_session_id(good)

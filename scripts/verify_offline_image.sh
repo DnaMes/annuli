@@ -70,6 +70,7 @@ echo "==> verifying /api/build-info reports semantic backends as available"
 # to the loopback interface inside the container.
 CID=$(docker run --rm -d --network none \
     -e FLASK_SECRET_KEY=verify-offline-image \
+    -e ANNULI_WEB_HOST=127.0.0.1 \
     "$IMAGE" \
     gunicorn --workers 1 --threads 4 --bind 127.0.0.1:5000 annuli.interfaces.web:app)
 cleanup() {

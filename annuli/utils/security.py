@@ -3,6 +3,7 @@
 import logging
 import os
 import re
+import shlex
 from pathlib import Path
 from typing import Optional
 
@@ -240,7 +241,8 @@ def validate_tool_name(tool: str) -> bool:
 # UUID format: Claude Code and similar tools
 _UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 # Alphanumeric/base58 IDs: OpenCode and other tools (8–128 chars; Hermes ids are "local-" + 64 hex)
-_ALPHANUM_RE = re.compile(r"^[A-Za-z0-9_-]{8,128}$")
+# No leading dash: an id becomes a command argument and must not read as an option.
+_ALPHANUM_RE = re.compile(r"^(?!-)[A-Za-z0-9_-]{8,128}$")
 # Claude Code subagent IDs: <parent-uuid>:<agent-name> where agent-name is
 # like 'agent-a3e4335'. The colon disambiguates subagents from main sessions
 # because the agent file name alone is not globally unique.
@@ -263,9 +265,9 @@ def validate_session_id(session_id: str, max_length: int = 256) -> bool:
     if not session_id or len(session_id) > max_length:
         return False
     return bool(
-        _UUID_RE.match(session_id)
-        or _ALPHANUM_RE.match(session_id)
-        or _SUBAGENT_RE.match(session_id)
+        _UUID_RE.fullmatch(session_id)
+        or _ALPHANUM_RE.fullmatch(session_id)
+        or _SUBAGENT_RE.fullmatch(session_id)
         or _VISUAL_STUDIO_RE.fullmatch(session_id)
     )
 
@@ -277,6 +279,17 @@ _THREAD_RE = re.compile(r"^(?:project|session):[A-Za-z0-9_.:-]{1,128}$")
 def validate_thread_id(thread_id: str) -> bool:
     """Thread ids as ``make_thread_id`` and the extractors write them, or a session-style id."""
     return bool(thread_id) and bool(_THREAD_RE.match(thread_id) or validate_session_id(thread_id))
+
+
+_CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+
+
+def quote_for_shell(value: object) -> str:
+    """Quote a stored value for a command the user copies into a terminal.
+
+    Control characters go first: inside quotes they are still read by the terminal itself.
+    """
+    return shlex.quote(_CONTROL_CHARS_RE.sub("", str(value)))
 
 
 def validate_search_param(param: str, max_length: int = 256) -> bool:

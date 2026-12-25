@@ -18,6 +18,7 @@ from annuli.utils.datetime import message_times_known, to_local_naive
 from annuli.utils.formatting import format_message as format_message_with_rules
 from annuli.utils.injected import DisplayKind, first_words_title, split_injected
 from annuli.utils.injected import classify_injected_display as _classify_injected_display
+from annuli.utils.security import quote_for_shell
 from annuli.utils.text_processing import format_tool_result, strip_ansi
 from annuli.utils.tool_text import iter_calls, join_call_args
 
@@ -132,6 +133,20 @@ def _clean_transcript_noise(text: str) -> str:
     cleaned = re.sub(r"^\s*No files found\s*$", "", cleaned, flags=re.IGNORECASE | re.MULTILINE)
     cleaned = _normalize_message_text(cleaned)
     return cleaned
+
+
+# A tag matches first, so nothing inside one is ever edited: the HTML is already sanitised.
+_RENDERED_NOISE_RE = re.compile(
+    r"(<[^>]*>)|\[Tool Result\]|^\s*(?:Prompt|No files found)\s*$",
+    flags=re.IGNORECASE | re.MULTILINE,
+)
+
+
+def _clean_rendered_noise(rendered_html: str) -> str:
+    """:func:`_clean_transcript_noise` for sanitised HTML; edits text between tags only."""
+    return _normalize_message_text(
+        _RENDERED_NOISE_RE.sub(lambda match: match.group(1) or "", rendered_html)
+    )
 
 
 _COMMAND_NOISE_LINE_RE = re.compile(
@@ -664,7 +679,7 @@ def enrich_session_for_detail(
             )
 
         if message.formatted_content and not raw_result:  # would edit the output
-            message.formatted_content = _clean_transcript_noise(message.formatted_content)
+            message.formatted_content = _clean_rendered_noise(message.formatted_content)
         if context:
             message.formatted_content += format_session_event("Attached context", context)
 
@@ -863,7 +878,7 @@ def build_thread_detail_payload(
         if message["toc_text"]
     ]
 
-    continue_cmd = f"annuli-session switch gemini --thread-id {thread_id}"
+    continue_cmd = f"annuli-session switch gemini --thread-id {quote_for_shell(thread_id)}"
     thread_meta = {
         "session_count": session_count,
         "message_count": len(messages),

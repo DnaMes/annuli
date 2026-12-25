@@ -10,6 +10,7 @@ from annuli.interfaces.session_view_prep import at_a_glance
 from annuli.services.summarize import is_summary_stale
 from annuli.services.summarize_cli import web_summarize_disabled_reason, web_summarize_enabled
 from annuli.storage.summaries import get_summary, list_summaries
+from annuli.utils.security import quote_for_shell
 
 
 def summary_message_anchors(visible_pairs: Iterable[Mapping[str, Any]]) -> set[int]:
@@ -137,7 +138,7 @@ def build_summary_card_context(
             "summary_glance": glance,
             "summary_generate_enabled": generate_enabled,
             "summary_generate_reason": web_summarize_disabled_reason(),
-            "summary_cli_command": f"annuli summarize --session {session_id}",
+            "summary_cli_command": f"annuli summarize --session {quote_for_shell(session_id)}",
         }
 
     return {
@@ -152,7 +153,7 @@ def build_summary_card_context(
         "summary_glance": glance,
         "summary_generate_enabled": generate_enabled,
         "summary_generate_reason": web_summarize_disabled_reason(),
-        "summary_cli_command": f"annuli summarize --session {session_id}",
+        "summary_cli_command": f"annuli summarize --session {quote_for_shell(session_id)}",
     }
 
 

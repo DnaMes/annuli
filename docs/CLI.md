@@ -865,6 +865,8 @@ nothing. It then merges:
   deletion tombstones and per-source health are merged. Local annotation is never
   overwritten, a tombstone for a session this store still holds is skipped with a
   count, and another host's counters never replace a local health counter;
+- a memory this store does not have yet arrives as a `candidate`, also with `--replace`:
+  accept it with `annuli memory review` before agents can recall it;
 - embeddings are not imported: a vector belongs to the model that computed it, so
   the receiving host rebuilds it.
 

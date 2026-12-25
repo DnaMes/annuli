@@ -12,12 +12,12 @@ from typing import Optional
 from urllib.parse import quote, urlencode
 
 import markdown
-import nh3
 from flask import Flask, Response, g, has_request_context, jsonify, request
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from annuli.extractors.factory import get_all_extractors
 from annuli.utils.formatting import escape_snippet_html
+from annuli.utils.security import quote_for_shell
 from annuli.utils.text_processing import format_thinking
 
 from ..services.extraction import find_live_session
@@ -52,6 +52,7 @@ from .web_audit import (
 from .web_audit import (
     _new_tool_audit_row as _new_tool_audit_row,
 )
+from .web_auth import exposure_error, reject_unauthenticated
 from .web_data import (
     DELETED_SESSIONS_PATH,
     INDEX_PATH,
@@ -65,9 +66,6 @@ from .web_data import (
     search_index,
 )
 from .web_formatting import (
-    SANITIZE_ATTRS,
-    SANITIZE_TAGS,
-    SANITIZE_URL_SCHEMES,
     format_compact_token_count,
     format_message_content,
     format_session_duration,
@@ -75,6 +73,7 @@ from .web_formatting import (
     format_tool_calls,
     is_automated_origin,
     render_markdown,
+    sanitize_rendered_html,
     session_row_tokens,
     should_show_prompt_outline,
 )
@@ -191,6 +190,8 @@ if not _flask_secret:
         "Set FLASK_SECRET_KEY env var for production."
     )
 app.config["SECRET_KEY"] = _flask_secret
+# The largest legitimate body is a noise-rule preview with a pasted message.
+app.config["MAX_CONTENT_LENGTH"] = 4 * 1024 * 1024
 # SameSite=Strict stops cross-site requests from carrying the session cookie.
 # Combined with the _check_local_origin() guard on destructive routes this
 # replaces Flask-WTF CSRF tokens (which don't survive ephemeral SECRET_KEY restarts).
@@ -330,6 +331,7 @@ def _template_env():
         autoescape=True,
     )
     env.filters["urlpath"] = lambda value: quote(str(value or ""), safe="")
+    env.filters["quote_for_shell"] = quote_for_shell
     env.filters["snippet_html"] = escape_snippet_html
     env.filters["markdown_safe"] = _markdown_safe
     return env
@@ -350,6 +352,14 @@ def _include_automated() -> bool:
 def _invalid_flag(exc: InvalidFlagError):
     """A boolean query parameter with an unknown value is a plain 400 JSON error."""
     return jsonify({"error": str(exc)}), 400
+
+
+@app.errorhandler(RecursionError)
+def _nested_too_deeply(exc: RecursionError):
+    """A JSON body nested beyond the parser's limit is the client's error, not a crash."""
+    if not request.is_json:
+        raise exc
+    return jsonify({"error": "JSON body is nested too deeply"}), 400
 
 
 def _automated_kwargs() -> dict:
@@ -521,6 +531,9 @@ def prepare_request_context_and_limit() -> Optional[Response]:
             mimetype="text/plain",
         )
 
+    if (denied := reject_unauthenticated(_BIND_HOST)) is not None:
+        return denied
+
     # Mutating requests: when an Origin header is present it must spell this
     # request's own scheme://host[:port] or a configured public origin exactly
     # — a loopback Origin on a different port is cross-origin like any other
@@ -673,14 +686,7 @@ def rules():
             rules_text = f.read()
     if rules_text and markdown:
         rules_text = render_markdown(rules_text)
-        rules_text = nh3.clean(
-            rules_text,
-            tags=SANITIZE_TAGS,
-            attributes=SANITIZE_ATTRS,
-            url_schemes=SANITIZE_URL_SCHEMES,
-            strip_comments=True,
-            link_rel=None,
-        )
+        rules_text = sanitize_rendered_html(rules_text)
     elif rules_text:
         rules_text = html.escape(rules_text).replace("\n", "<br>")
     return render("rules", active="rules", rules=rules_text, title="Rules")
@@ -688,6 +694,8 @@ def rules():
 
 def start_web_ui(port=5000, host="127.0.0.1", debug=False):
     global _BIND_HOST
+    if (error := exposure_error(host, debug)) is not None:
+        raise ValueError(error)
     _BIND_HOST = host
     clear_index_cache()
     clear_sessions_cache()

@@ -18,9 +18,13 @@ from __future__ import annotations
 import functools
 import logging
 import math
+import os
 import sqlite3
 import struct
+from pathlib import Path
 from typing import List, Optional, Sequence
+
+from ..utils.paths import secure_dir
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +56,19 @@ def embeddings_available() -> bool:
     return True
 
 
+def _model_cache_dir() -> Path:
+    """Model directory: ``FASTEMBED_CACHE_PATH``, else a private one in the user's cache.
+
+    fastembed's own default is a fixed name in the shared temp directory, where another local
+    user could place the model files first.
+    """
+    configured = os.environ.get("FASTEMBED_CACHE_PATH", "").strip()
+    if configured:
+        return Path(configured)
+    base = os.environ.get("XDG_CACHE_HOME", "").strip() or Path.home() / ".cache"
+    return secure_dir(Path(base) / "annuli" / "fastembed")
+
+
 def _get_model():
     """Return the lazily-built embedding model, or None if unavailable."""
     global _model, _model_failed
@@ -62,7 +79,7 @@ def _get_model():
     try:
         from fastembed import TextEmbedding
 
-        _model = TextEmbedding(model_name=DEFAULT_MODEL)
+        _model = TextEmbedding(model_name=DEFAULT_MODEL, cache_dir=str(_model_cache_dir()))
         return _model
     except Exception as exc:  # noqa: BLE001 - any failure disables the feature
         hint = (

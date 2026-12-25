@@ -13,11 +13,11 @@ from pathlib import Path
 from typing import Any, Optional
 from urllib.parse import urlencode, urlparse
 
-import nh3
 from flask import Blueprint, Response, g, has_request_context, jsonify, redirect, request
 
 from annuli.interfaces import web as _web
 from annuli.utils.security import (
+    quote_for_shell,
     validate_search_param,
     validate_session_id,
     validate_thread_id,
@@ -42,9 +42,6 @@ from ..web_data import (
     remember_deleted_session_id,
 )
 from ..web_formatting import (
-    SANITIZE_ATTRS,
-    SANITIZE_TAGS,
-    SANITIZE_URL_SCHEMES,
     format_message_content,
     format_tool_calls,
     group_sessions_for_list,
@@ -969,14 +966,7 @@ def session_detail(session_id):
         md_text = Path(path_value).read_text(encoding="utf-8")
         if _web.markdown:
             html_content = render_markdown(md_text)
-            html_content = nh3.clean(
-                html_content,
-                tags=SANITIZE_TAGS,
-                attributes=SANITIZE_ATTRS,
-                url_schemes=SANITIZE_URL_SCHEMES,
-                strip_comments=True,
-                link_rel=None,
-            )
+            html_content = sanitize_rendered_html(html_content)
         else:
             html_content = html.escape(md_text).replace("\n", "<br>")
 
@@ -1173,9 +1163,9 @@ def api_session_resume(session_id):
     project_path = str(session_meta.get("project") or "").strip()
 
     if tool == "claude-code":
-        command = f"claude --resume {session_id}"
+        command = f"claude --resume {quote_for_shell(session_id)}"
         if project_path:
-            command = f"cd {project_path} && {command}"
+            command = f"cd {quote_for_shell(project_path)} && {command}"
         return jsonify(
             {
                 "supported": True,
@@ -1185,9 +1175,9 @@ def api_session_resume(session_id):
             }
         )
     elif tool == "opencode":
-        command = f"opencode --resume {session_id}"
+        command = f"opencode --resume {quote_for_shell(session_id)}"
         if project_path:
-            command = f"cd {project_path} && {command}"
+            command = f"cd {quote_for_shell(project_path)} && {command}"
         return jsonify(
             {
                 "supported": True,
@@ -1418,7 +1408,7 @@ def export_session(session_id):
         }
         if want_redact:
             headers["X-Annuli-Redactions"] = str(redactions)
-        return Response(body, mimetype="text/_web.markdown", headers=headers)
+        return Response(body, mimetype="text/markdown", headers=headers)
 
     if session_meta:
         export_path = _web.resolve_export_path(session_meta.get("export_path"))
@@ -1429,7 +1419,7 @@ def export_session(session_id):
                 return _markdown_response(result.text, result.count)
             return Response(
                 body,
-                mimetype="text/_web.markdown",
+                mimetype="text/markdown",
                 headers={"Content-Disposition": f'attachment; filename="{export_path.name}"'},
             )
 

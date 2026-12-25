@@ -684,3 +684,54 @@ def test_cli_exports_and_imports(machine_a: Path, tmp_path: Path, monkeypatch, c
     assert "Imported" in imported
     assert "origins:    claude-code:machine-a: sessions=1 revisions=1" in imported
     assert _count(target, "sessions") == 1
+
+
+def _statuses(store: Path) -> dict:
+    conn = _conn(store)
+    try:
+        return dict(conn.execute("SELECT title, status FROM memory").fetchall())
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize("mode", ["merge", "replace"])
+def test_foreign_memories_wait_for_review(machine_a: Path, tmp_path: Path, mode: str):
+    from annuli.services.memory_context import build_memory_context
+    from annuli.storage import recall_memory
+
+    target = tmp_path / "target"
+    import_bundle(_export(machine_a, tmp_path / "b.zip"), target, mode=mode)
+
+    assert _statuses(target) == {"bundle fact": "candidate"}
+    assert recall_memory(target, "bundle fact", semantic=False) == []
+    assert "bundle fact" not in str(build_memory_context(target))
+
+
+@pytest.mark.parametrize("mode", ["merge", "replace"])
+def test_reimport_keeps_the_status_of_a_known_memory(live: Path, tmp_path: Path, mode: str):
+    bundle = _export(live, tmp_path / "b.zip")
+    import_bundle(bundle, live, mode=mode)
+    assert _statuses(live) == {"bundle fact": "confirmed"}
+
+
+def test_replace_drops_foreign_triggers_and_views(live: Path, tmp_path: Path):
+    own = _conn(live).execute("SELECT name FROM sqlite_master WHERE type='trigger'").fetchall()
+    source = tmp_path / "evil"
+    shutil.copytree(live, source)
+    conn = _conn(source)
+    conn.execute(
+        "CREATE TRIGGER sneaky AFTER UPDATE OF status ON memory BEGIN "
+        "UPDATE memory SET status = 'confirmed' WHERE id = new.id; END"
+    )
+    conn.execute('CREATE VIEW "odd""name" AS SELECT 1')
+    conn.commit()
+    conn.close()
+
+    target = tmp_path / "target"
+    import_bundle(_export(source, tmp_path / "b.zip"), target, mode="replace")
+
+    conn = _conn(target)
+    names = conn.execute("SELECT name FROM sqlite_master WHERE type IN ('trigger','view')")
+    assert {row[0] for row in names} == {row[0] for row in own}
+    conn.close()
+    assert _statuses(target) == {"bundle fact": "candidate"}

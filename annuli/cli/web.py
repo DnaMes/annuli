@@ -20,27 +20,30 @@ def _is_loopback_bind(host: str) -> bool:
 
 
 def warn_if_exposed_without_origin_config(host: str) -> None:
-    """Warn loudly when binding beyond loopback with no origin hardening (#193).
+    """Warn when ``ANNULI_WEB_INSECURE=1`` serves a network with nothing in front.
 
-    There is no authentication in ``annuli-web``: a non-loopback bind serves the
-    UI and its state-changing endpoints to the network. Without
-    ``ANNULI_PUBLIC_ORIGINS`` (reverse-proxy origin policy) or
-    ``ANNULI_ALLOWED_HOSTS`` (Host allowlist) nothing constrains which Host/Origin
-    may reach it. The warning goes to stderr so it is visible next to the
-    server log even when logging is unconfigured.
+    The operator vouched for an authenticating proxy; without
+    ``ANNULI_PUBLIC_ORIGINS`` or ``ANNULI_ALLOWED_HOSTS`` (#193) there is no sign
+    of one. Goes to stderr so it is visible even when logging is unconfigured.
     """
     if _is_loopback_bind(host):
         return
-    if os.environ.get("ANNULI_PUBLIC_ORIGINS", "").strip():
-        return
-    if os.environ.get("ANNULI_ALLOWED_HOSTS", "").strip():
+    if any(
+        os.environ.get(name, "").strip()
+        for name in (
+            "ANNULI_WEB_TOKEN",
+            "ANNULI_WEB_TOKEN_FILE",
+            "ANNULI_PUBLIC_ORIGINS",
+            "ANNULI_ALLOWED_HOSTS",
+        )
+    ):
         return
     print(
-        f"WARNING: annuli-web is bound to non-loopback host {host!r} with no origin "
-        "hardening configured and no authentication exists: the UI (including "
-        "state-changing endpoints) is reachable from other machines. Set "
-        "ANNULI_PUBLIC_ORIGINS (behind a reverse proxy with TRUSTED_PROXY=1) or "
-        "ANNULI_ALLOWED_HOSTS, or bind to 127.0.0.1 and use an SSH tunnel.",
+        f"WARNING: annuli-web serves non-loopback host {host!r} without authentication "
+        "(ANNULI_WEB_INSECURE=1) and no origin hardening is configured: the UI (including "
+        "state-changing endpoints) is open to every machine that reaches it unless your "
+        "proxy authenticates. Set ANNULI_WEB_TOKEN, or ANNULI_PUBLIC_ORIGINS (behind a "
+        "reverse proxy with TRUSTED_PROXY=1) or ANNULI_ALLOWED_HOSTS.",
         file=sys.stderr,
     )
 
@@ -53,7 +56,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--host",
         default=os.environ.get("ANNULI_WEB_HOST", "127.0.0.1"),
-        help="Bind host (default 127.0.0.1, or $ANNULI_WEB_HOST).",
+        help="Bind host (default 127.0.0.1, or $ANNULI_WEB_HOST). Any other address needs "
+        "$ANNULI_WEB_TOKEN.",
     )
     parser.add_argument(
         "--port",
@@ -75,8 +79,13 @@ def main(argv: list[str] | None = None) -> int:
 
     make_console_safe()
     args = build_parser().parse_args(argv)
-    warn_if_exposed_without_origin_config(args.host)
     # Imported lazily so `--help` doesn't pay the heavy web.py import cost.
+    from annuli.interfaces.web_auth import exposure_error
+
+    if (error := exposure_error(args.host, args.debug)) is not None:
+        print(f"ERROR: {error}", file=sys.stderr)
+        return 2
+    warn_if_exposed_without_origin_config(args.host)
     from annuli.interfaces.web import start_web_ui
 
     start_web_ui(port=args.port, host=args.host, debug=args.debug)

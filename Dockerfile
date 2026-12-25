@@ -21,6 +21,8 @@ COPY annuli_cli.py annuli_session_cli.py lore_cli.py lore_session_cli.py ./
 # Disable prefetch: --build-arg PREFETCH_EMBEDDING_MODEL=off
 ARG PREFETCH_EMBEDDING_MODEL=on
 ENV FASTEMBED_CACHE_PATH=/opt/fastembed-cache
+# ONNX Runtime uploads usage events unless this is set.
+ENV ORT_DISABLE_TELEMETRY=1
 # hadolint ignore=DL3013
 RUN chmod -R a+rX /app/annuli /app/pyproject.toml /app/README.md \
         /app/annuli_cli.py /app/annuli_session_cli.py /app/lore_cli.py /app/lore_session_cli.py \
@@ -60,7 +62,12 @@ COPY --from=builder /app /app
 COPY --from=builder /opt/fastembed-cache /opt/fastembed-cache
 
 ENV FASTEMBED_CACHE_PATH=/opt/fastembed-cache
+# ONNX Runtime uploads usage events unless this is set.
+ENV ORT_DISABLE_TELEMETRY=1
 ENV HOME=/home/ai
+# The container answers on every interface, so it needs ANNULI_WEB_TOKEN. Set this to
+# 127.0.0.1 only when the port is published on loopback (docker-compose.yml does).
+ENV ANNULI_WEB_HOST=0.0.0.0
 
 USER ai
 

@@ -29,7 +29,7 @@ dependencies = [
     "flask>=3.0.0,<4.0.0",
     "markdown>=3.5.0,<4.0.0",
     "msgpack>=1,<2",
-    "nh3>=0.2.0",
+    "nh3>=0.3.7",
 ]
 
 [project.optional-dependencies]

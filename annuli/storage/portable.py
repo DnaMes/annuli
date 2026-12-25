@@ -36,6 +36,8 @@ schema compatibility are all checked before the live store is opened. Then:
   what came from which origin;
 - tags, knowledge, summaries, memory (with tags, ratings and evidence links),
   tombstones and per-source health are merged, never overwritten;
+- a memory this store did not have yet arrives as ``candidate`` whatever its status in
+  the archive: it stays out of recall until it is reviewed;
 - embeddings are not imported: a vector is derived data belonging to the host
   that computed it.
 
@@ -61,7 +63,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 from uuid import uuid4
 
 from .. import __version__
-from ..utils.paths import restrict_file
+from ..utils.paths import locate_export, restrict_file, sanitize_filename
 from .backup import (
     DB_MEMBER,
     MANIFEST_NAME,
@@ -120,6 +122,9 @@ _SESSION_COLUMNS: Tuple[str, ...] = (
     "content_sha256",
     "copy_of_session_id",
 )
+
+#: What makes an imported memory the same one as a local memory.
+_MEMORY_KEY = "kind, title, body, scope_project, scope_tool, created"
 
 _MESSAGE_COLUMNS: Tuple[str, ...] = (
     "seq",
@@ -512,9 +517,11 @@ def import_bundle(
             _count_replaced_rows(report, snapshot)
             if not dry_run:
                 output_dir.mkdir(parents=True, exist_ok=True)
+                confirmed = _confirmed_memories(store)
                 _install_snapshot(snapshot, store)
                 conn = open_v2_connection(store)
                 try:
+                    _distrust_installed_rows(conn, output_dir, confirmed)
                     _record_import(conn, bundle_sha, report)
                     # The installed snapshot carries the *source* machine's
                     # generated_at, so against a local index.json the reader would
@@ -697,6 +704,61 @@ def _extract_member(bundle: Path, member: str, destination: Path) -> None:
             shutil.copyfileobj(source, target)
 
 
+def _local_export_path(value: Any, output_dir: Path, session_id: str) -> Optional[str]:
+    """The export of ``session_id`` in this data directory, or None.
+
+    Export files do not travel in a bundle, so its paths are only a hint: kept when they name
+    this session's own export file here, dropped otherwise.
+    """
+    found = locate_export(value, output_dir) if isinstance(value, str) else None
+    if found and found.name.endswith(f"_{sanitize_filename(session_id)[-12:]}.md"):
+        return str(found)
+    return None
+
+
+def _confirmed_memories(store: Path) -> Set[Tuple[Any, ...]]:
+    """Memories already confirmed in the store that a ``--replace`` import is about to discard."""
+    if not store.is_file():
+        return set()
+    conn = open_v2_connection(store)
+    try:
+        rows = conn.execute(f"SELECT {_MEMORY_KEY} FROM memory WHERE status = 'confirmed'")
+        return {tuple(row) for row in rows}
+    finally:
+        conn.close()
+
+
+def _distrust_installed_rows(
+    conn: sqlite3.Connection, output_dir: Path, confirmed: Set[Tuple[Any, ...]]
+) -> None:
+    """Apply the merge rules for untrusted fields to a store installed as a whole."""
+    # Triggers and views of a foreign database run inside this store: keep only our own.
+    with tempfile.TemporaryDirectory(prefix="lore-bundle-schema-") as workdir:
+        fresh = open_v2_connection(Path(workdir) / "index_v2.sqlite")
+        try:
+            own = fresh.execute("SELECT sql FROM sqlite_master WHERE type = 'trigger'").fetchall()
+        finally:
+            fresh.close()
+    for row in conn.execute(
+        "SELECT type, name FROM sqlite_master WHERE type IN ('trigger', 'view')"
+    ).fetchall():
+        name = str(row[1]).replace('"', '""')
+        conn.execute(f'DROP {row[0]} IF EXISTS "{name}"')
+    for row in own:
+        conn.execute(row[0])
+
+    for row in conn.execute(
+        "SELECT id, export_path FROM sessions WHERE export_path IS NOT NULL"
+    ).fetchall():
+        conn.execute(
+            "UPDATE sessions SET export_path = ? WHERE id = ?",
+            (_local_export_path(row[1], output_dir, str(row[0])), row[0]),
+        )
+    for row in conn.execute(f"SELECT id, status, {_MEMORY_KEY} FROM memory").fetchall():
+        if row[1] != "rejected" and tuple(row)[2:] not in confirmed:
+            conn.execute("UPDATE memory SET status = 'candidate' WHERE id = ?", (row[0],))
+
+
 def _merge_into(target_dir: Path, snapshot: Path, report: ImportReport, *, bundle_sha: str) -> None:
     """Merge the snapshot into the store at ``target_dir`` in one transaction."""
     conn = open_v2_connection(v2_db_path(target_dir))
@@ -705,7 +767,7 @@ def _merge_into(target_dir: Path, snapshot: Path, report: ImportReport, *, bundl
         try:
             conn.execute("BEGIN IMMEDIATE")
             try:
-                _Merger(conn, report).run()
+                _Merger(conn, report, target_dir).run()
                 if not report.dry_run:
                     _record_import(conn, bundle_sha, report)
                     # The merge writes session rows outside the index build, so the
@@ -731,8 +793,9 @@ class _Merger:
     are only meaningful inside the archive they came from.
     """
 
-    def __init__(self, conn: sqlite3.Connection, report: ImportReport) -> None:
+    def __init__(self, conn: sqlite3.Connection, report: ImportReport, output_dir: Path) -> None:
         self.conn = conn
+        self.output_dir = output_dir
         self.report = report
         self.provenance = report.manifest.provenance
         self.revision_map: Dict[int, int] = {}
@@ -920,6 +983,7 @@ class _Merger:
             source_record_id=record_id,
             content_sha256=digest,
             copy_of_session_id=copy_of,
+            export_path=_local_export_path(values.get("export_path"), self.output_dir, store_id),
         )
         names = tuple(values)
         self.conn.execute(
@@ -1097,7 +1161,8 @@ class _Merger:
                     row["created"],
                     row["updated"],
                     row["metadata_json"],
-                    row["status"],
+                    # Text from another store must not steer an agent before a human saw it.
+                    "rejected" if row["status"] == "rejected" else "candidate",
                 ),
             )
             memory_id = int(cursor.lastrowid)

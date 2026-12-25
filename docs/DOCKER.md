@@ -35,8 +35,8 @@ docker compose up -d
 docker compose ps               # wait until the app is "healthy"
 ```
 
-Open `http://127.0.0.1:5000`. The UI has no login; keep the default loopback bind
-unless a reverse proxy in front enforces authentication (see below).
+Open `http://127.0.0.1:5000`. On loopback the UI asks for no login. Published on
+any other address it serves nothing until `ANNULI_WEB_TOKEN` is set (see below).
 
 The first build downloads the embedding model (see [Build](#build)).
 
@@ -45,7 +45,9 @@ The first build downloads the embedding model (see [Build](#build)).
 `docker-compose.yml` publishes `${ANNULI_BIND:-127.0.0.1}:${ANNULI_PORT:-5000}:5000`.
 
 - `ANNULI_BIND` defaults to `127.0.0.1`. Set `ANNULI_BIND=0.0.0.0` only when you intend to
-  expose the host, and only behind an authenticating proxy.
+  expose the host; the app then answers 503 until `ANNULI_WEB_TOKEN` is set.
+- A plain `docker run` of the image needs `-e ANNULI_WEB_TOKEN=...` as well, or
+  `-e ANNULI_WEB_HOST=127.0.0.1` when you publish with `-p 127.0.0.1:5000:5000`.
 - `ANNULI_PORT` changes the host port; the container always listens on 5000. On macOS
   the AirPlay Receiver often occupies port 5000, so use `ANNULI_PORT=5001 docker compose up -d`
   and open `http://127.0.0.1:5001`. Set it in `.env` or in the shell.
@@ -120,8 +122,9 @@ It is an example; adapt it to your proxy.
 2. Edit `docker-compose.traefik.example.yml`: replace `annuli.example.com` in the router
    rule and in `ANNULI_PUBLIC_ORIGINS=https://annuli.example.com` with your host. The
    overlay's value replaces the one from `.env`.
-3. Add an authentication middleware (for example basic auth) to the `annuli` router.
-   Annuli has no login of its own.
+3. Set `ANNULI_WEB_TOKEN` in `.env`; browsers then ask for it as the password. If an
+   authentication middleware on the `annuli` router already checks every request, set
+   `ANNULI_WEB_INSECURE=1` instead.
 4. Start the stack:
 
    ```bash
@@ -149,6 +152,12 @@ Compose passes these to the app (defaults shown):
   python3 -c "import secrets; print(secrets.token_hex(32))"
   ```
 
+- `ANNULI_WEB_HOST` (`ANNULI_BIND`, so `127.0.0.1`): the address the port is published on.
+  On anything but loopback the app needs a token.
+- `ANNULI_WEB_TOKEN` (empty): access token of the web UI, see
+  [WEB-UI.md](./WEB-UI.md#access-token).
+- `ANNULI_WEB_INSECURE` (empty): `1` serves without a token because your own proxy
+  authenticates every request.
 - `TRUSTED_PROXY` (empty): passed from `.env`. Only `1`, `true`, `yes` or `on`
   (case-insensitive) makes Annuli trust `X-Forwarded-*` headers; `0`, `false`,
   `no`, `off` and any other value disable trust. The Traefik overlay sets it

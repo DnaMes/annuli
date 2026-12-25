@@ -5,6 +5,40 @@ The version is the single source of truth in `annuli/__init__.py`.
 
 ## [Unreleased]
 
+### Security
+
+- With the `semantic` extra, and in the Docker image, a dependency (ONNX Runtime) uploaded usage
+  events to Microsoft, although docs/PRIVACY.md said nothing phones home. Annuli now switches this
+  off (`ORT_DISABLE_TELEMETRY=1`) before the library can load; a value you set yourself is kept.
+  [docs/PRIVACY.md](docs/PRIVACY.md) says what was sent and which files are left over.
+- The embedding model is stored in `~/.cache/annuli/fastembed` instead of the shared temp directory,
+  so it is downloaded once more. `FASTEMBED_CACHE_PATH` still overrides the place.
+- Export and Delete in the web UI only ever touch a session's Markdown export. A path stored with a
+  session can no longer make them serve or remove another file of the data directory, and
+  `annuli bundle import` drops export paths that do not name the session's own export.
+- Commands the web UI offers for copying (Resume, Copy Continue, the summary hint) quote every stored
+  value, which also makes them work for project paths with spaces. Session ids that start with `-`
+  are rejected.
+- Message HTML is no longer edited after it was sanitised, and message text can no longer use the
+  interface's own layout classes, so it cannot cover the page with a fake dialog. The `nh3`
+  sanitiser must now be 0.3.7 or newer.
+- MCP tool results are redacted like `annuli export --redact`: API keys, tokens and passwords from
+  old sessions no longer reach the calling agent. `ANNULI_MCP_REDACT=0` returns the original text.
+- `annuli-mcp --http` answers at its `--timeout` also when a tool call is blocked in a long query;
+  malformed or absurdly nested requests get a JSON-RPC or HTTP 400 error instead of a 500, and the
+  web UI refuses request bodies above 4 MiB.
+- **Behaviour change:** the web UI no longer serves a non-loopback address without protection. Set
+  `ANNULI_WEB_TOKEN` (browsers ask for it as the password), or `ANNULI_WEB_INSECURE=1` when your own
+  reverse proxy authenticates every request; otherwise `annuli-web` refuses to start and the Docker
+  image answers 503 with the reason. This affects `annuli-web --host 0.0.0.0`, gunicorn on such an
+  address, `docker run` of the image, `ANNULI_BIND` other than loopback and the Traefik example. The
+  default start and `docker compose up -d` work as before.
+  See [docs/WEB-UI.md](docs/WEB-UI.md#access-token).
+- Memories that arrive with `annuli bundle import` wait as candidates until you accept them with
+  `annuli memory review`; before, agents recalled them at once. Memories your store already holds
+  keep their status, and `annuli memory add` and MCP `memory_write` work as before.
+  `--replace` also no longer keeps database triggers and views that came with the archive.
+
 Stored sessions of the tools below are read again on the next sync when their files still exist.
 
 ### Added

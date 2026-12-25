@@ -32,7 +32,7 @@ Usage:
 import argparse
 import json
 import os
-import re
+import shlex
 import shutil
 import sqlite3
 import subprocess
@@ -61,6 +61,7 @@ from annuli.utils.datetime import make_naive, parse_duration
 from annuli.utils.git import get_git_info
 from annuli.utils.paths import (
     annuli_home,
+    confined_export_path,
     get_current_project,
     make_thread_id,
     project_to_dirname,
@@ -712,64 +713,6 @@ def cmd_export_html(args):
     return 0
 
 
-# Export files are named "<date>_<title>_<id>.md" inside "projects/", so none of
-# these prefixes can belong to an export. Store and control files never can.
-_PROTECTED_NAME_PREFIXES = (
-    "index",
-    "ignored",
-    "deleted_sessions",
-    "title_cache",
-    "memory",
-    "memories",
-    "opencode_state",
-    "rules",
-)
-
-# Deletable-export heuristic, mirroring MarkdownExporter._candidate_path
-# (annuli/exporters/markdown.py): the exporter writes
-# <root>/projects/<project dir>/<tool dir>/<YYYY-MM-DD>_<title>_<id>.md.
-# Both the basename pattern and the directory layout are checked, so a stray
-# .md anywhere else in the archive (e.g. backups/notes.md) is never deleted.
-_EXPORT_FILENAME_RE = re.compile(r"^\d{4}-\d{2}-\d{2}_.+_.+\.md$")
-_EXPORT_LAYOUT_DIR = "projects"
-_EXPORT_LAYOUT_DEPTH = 4  # projects/<project dir>/<tool dir>/<filename>
-
-
-def _confined_export_path(export_path: str | Path, export_root: Path) -> Path | None:
-    """Return the resolved export file prune may delete, or ``None`` to refuse.
-
-    Deletable means a regular ``.md`` file under ``export_root`` whose basename
-    matches the exporter's naming scheme and whose path follows the exporter's
-    ``projects/<project>/<tool>/`` layout (``export_path`` always comes from an
-    index entry, which is the source of the path). Anything else — including
-    store and control file names — is refused. A symlink at the entry is
-    refused outright; parent directories are resolved, so a link chain that
-    leaves the root is refused as well.
-    """
-    root = export_root.expanduser().resolve()
-    raw = Path(export_path).expanduser()
-    try:
-        if raw.is_symlink():
-            return None
-        resolved = raw.resolve()
-    except (OSError, RuntimeError):
-        return None
-    if not resolved.is_relative_to(root) or resolved.parent == root:
-        return None
-    if resolved.suffix != ".md" or resolved.name.endswith(("-wal", "-shm")):
-        return None
-    if not _EXPORT_FILENAME_RE.match(resolved.name):
-        return None
-    if resolved.name.startswith(_PROTECTED_NAME_PREFIXES):
-        return None
-    relative = resolved.relative_to(root)
-    if len(relative.parts) != _EXPORT_LAYOUT_DEPTH or relative.parts[0] != _EXPORT_LAYOUT_DIR:
-        return None
-    if not resolved.is_file() or resolved.is_symlink():
-        return None
-    return resolved
-
-
 def cmd_prune(args):
     """Prune sessions from the export/index based on prompt count."""
     output_dir = Path(args.output_dir).expanduser()
@@ -820,7 +763,7 @@ def cmd_prune(args):
         export_path = s.get("export_path")
         if not export_path or not os.path.lexists(Path(export_path).expanduser()):
             continue
-        confined = _confined_export_path(export_path, output_dir)
+        confined = confined_export_path(export_path, output_dir)
         if confined is None:
             print(
                 f"Warning: refusing to delete export outside archive root: {export_path}",
@@ -1136,6 +1079,8 @@ def _print_import_report(report) -> None:
         f"ratings={report.memory_feedback_added} "
         f"evidence_links={report.evidence_links_added}"
     )
+    if report.memories_added:
+        print("              imported memories wait for review: annuli memory review")
     print(
         f"  health:     {report.health_added} added, {report.health_updated} updated, "
         f"{report.health_kept} kept"
@@ -1666,7 +1611,7 @@ def cmd_run(args):
     if tool_args[:1] == ["--"]:
         tool_args = tool_args[1:]
     cmd = [executable] + tool_args
-    print(f"Running: {' '.join(cmd)}")
+    print(f"Running: {shlex.join(cmd)}")
 
     output_dir = Path(args.output_dir).expanduser()
     # Raw transcripts: private directory, and 0600 logs from the first byte.

@@ -11,7 +11,6 @@ from datetime import date, datetime, timedelta
 from typing import Any, Optional
 
 import markdown
-import nh3
 
 from annuli.core.models import AUTOMATED_ORIGINS
 from annuli.services.cache import threadsafe_lru_cache
@@ -390,14 +389,7 @@ def _format_message_content_cached(raw_content: str) -> str:
 
     if markdown:
         content = render_markdown(content)
-        content = nh3.clean(
-            content,
-            tags=SANITIZE_TAGS | {"code"},
-            attributes=SANITIZE_ATTRS,
-            url_schemes=SANITIZE_URL_SCHEMES,
-            strip_comments=True,
-            link_rel=None,
-        )
+        content = sanitize_rendered_html(content)
     else:
         content = html.escape(content).replace("\n", "<br>")
 
