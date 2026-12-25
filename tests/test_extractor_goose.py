@@ -422,7 +422,7 @@ def test_goose_tool_events_failed(home, workdir):
     )
     _, sessions = _extract()
     assistants = [m for m in sessions[0].messages if m.role == Role.ASSISTANT]
-    failed = [ev for m in assistants for ev in (m.tool_events or []) if ev.get("name") == "run_cmd"]
+    failed = [ev for m in assistants for ev in (m.tool_calls or []) if ev.get("name") == "run_cmd"]
     assert failed and failed[0]["status"] == "failed"
 
 
@@ -435,7 +435,7 @@ def test_normalize_goose_aliases():
 def test_goose_registered():
     tools = {e.tool for e in get_all_extractors()}
     assert Tool.GOOSE in tools
-    assert GooseExtractor.PARSER_VERSION == PARSER_VERSION == 2
+    assert GooseExtractor.PARSER_VERSION == PARSER_VERSION == 3
 
 
 def test_goose_forbidden_neighbor_files(home, workdir, monkeypatch):

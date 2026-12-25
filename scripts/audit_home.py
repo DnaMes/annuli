@@ -103,13 +103,14 @@ def _db(path: Path, tables: dict[str, list[dict[str, Any]]]) -> None:
 
 
 def gemini_cli(home: Path, project: Path) -> None:
-    def call(cid: str, name: str, args: dict, output: str) -> dict:
-        result = [{"functionResponse": {"response": {"output": output}}}]
-        return {"id": cid, "name": name, "args": args, "result": result, "status": "success"}
+    def call(cid: str, name: str, args: dict, output: str, status: str = "success") -> dict:
+        response = {"id": cid, "name": name, "response": {"output": output}}
+        result = [{"functionResponse": response}]
+        return {"id": cid, "name": name, "args": args, "result": result, "status": status}
 
     calls = [
         [call("g1", "read_file", READ_ARGS, FILE_TEXT)],
-        [call("g2", "run_shell_command", TEST_ARGS, TEST_TEXT)],
+        [call("g2", "run_shell_command", TEST_ARGS, TEST_TEXT, "error")],
         [],
     ]
     messages = []
@@ -135,21 +136,57 @@ def gemini_cli(home: Path, project: Path) -> None:
 
 
 def vscode_copilot(home: Path, project: Path) -> None:
+    def tool(cid: str, tool_id: str, minute: int) -> dict:
+        return {
+            "kind": "toolInvocationSerialized",
+            "toolCallId": cid,
+            "toolId": tool_id,
+            "invocationMessage": {"value": "Working"},
+            "isConfirmed": {"type": 1},
+            "isComplete": True,
+            "startedAt": int(_epoch(minute) * 1000),
+            "completedAt": int(_epoch(minute) * 1000) + 800,
+        }
+
+    steps = [
+        ("copilot_readFile", "read_file", READ_ARGS, FILE_TEXT),
+        ("run_in_terminal", "run_in_terminal", TEST_ARGS, TEST_TEXT),
+    ]
     ws = home / ".config" / "Code" / "User" / "workspaceStorage" / "audit-ws"
     _text(ws / "workspace.json", json.dumps({"folder": project.as_uri()}))
-    records: list[dict] = [
-        {"kind": 0, "v": {"sessionId": "audit-vscode-0001", "creationDate": _epoch(0) * 1000}}
-    ]
+    state = {
+        "version": 3,
+        "sessionId": "audit-vscode-0001",
+        "creationDate": int(_epoch(0) * 1000),
+        "requests": [],
+    }
+    records: list[dict] = [{"kind": 0, "v": state}]
     for i, (prompt, answer) in enumerate(zip(PROMPTS, ANSWERS)):
         request = {
             "requestId": f"req-{i}",
-            "timestamp": _epoch(i * 5) * 1000,
-            "message": {"text": prompt},
+            "timestamp": int(_epoch(i * 5) * 1000),
+            "message": {"text": prompt, "parts": []},
+            "modelId": "copilot/example-model",
+            "response": [],
         }
-        records.append({"kind": 2, "v": [request]})
-        records.append(
-            {"kind": 2, "v": [{"kind": "thinking", "value": THINKING}, {"value": answer}]}
-        )
+        records.append({"kind": 2, "k": ["requests"], "v": [request]})
+        response: list[dict] = [{"value": answer}]
+        if i < len(steps):
+            tool_id, name, args, output = steps[i]
+            response = [
+                {"kind": "thinking", "value": THINKING, "id": f"th{i}"},
+                tool(f"c{i}", tool_id, i * 5 + 1),
+                {"value": answer},
+            ]
+            call = {"id": f"c{i}", "name": name, "arguments": json.dumps(args)}
+            metadata = {
+                "toolCallRounds": [{"id": f"round-{i}", "response": "", "toolCalls": [call]}],
+                "toolCallResults": {f"c{i}": {"content": [{"value": output}]}},
+            }
+            records.append({"kind": 1, "k": ["requests", i, "result"], "v": {"metadata": metadata}})
+        records.append({"kind": 2, "k": ["requests", i, "response"], "v": response})
+        done = {"value": 1, "completedAt": int(_epoch(i * 5 + 2) * 1000)}
+        records.append({"kind": 1, "k": ["requests", i, "modelState"], "v": done})
     _jsonl(ws / "chatSessions" / "audit-vscode-0001.jsonl", records)
 
 
@@ -182,7 +219,11 @@ def visual_studio_copilot(home: Path, project: Path) -> None:
         records.append([0, {"MessageId": f"u{i}", "Content": [[3, {"Content": prompt}]]}])
         content = [*extra[i], [3, {"Content": answer}]]
         records.append([1, {"MessageId": f"a{i}", "Content": content}])
-    header = {"Name": "", "TimeCreated": msgpack.Timestamp.from_datetime(_time())}
+    header = {
+        "Name": "",
+        "TimeCreated": msgpack.Timestamp.from_datetime(_time()),
+        "TimeUpdated": msgpack.Timestamp.from_datetime(_time(15)),
+    }
     solution = home / "source" / "repos" / "TideTracker"
     path = solution / ".vs" / "TideTracker" / "copilot-chat" / "owner" / "sessions"
     path.mkdir(parents=True, exist_ok=True)
@@ -192,90 +233,132 @@ def visual_studio_copilot(home: Path, project: Path) -> None:
 
 
 def copilot_cli(home: Path, project: Path) -> None:
-    records: list[dict] = [
-        {"type": "session.start", "timestamp": _iso(0), "data": {"sessionId": "audit-cp-0001"}},
-        {
-            "type": "session.info",
-            "timestamp": _iso(0),
-            "data": {"message": f"Folder {project} has been added to trusted folders."},
-        },
-    ]
-    requests = [
-        [{"toolCallId": "c1", "name": "view", "arguments": READ_ARGS}],
-        [{"toolCallId": "c2", "name": "bash", "arguments": TEST_ARGS}],
-        [],
-    ]
+    records: list[dict] = []
+
+    def add(kind: str, minute: int, **data: Any) -> None:
+        parent = f"e{len(records) - 1}" if records else None
+        event = {"type": kind, "id": f"e{len(records)}", "parentId": parent, "data": data}
+        records.append({**event, "timestamp": _iso(minute)})
+
+    tools = [("view", READ_ARGS, FILE_TEXT, True), ("bash", TEST_ARGS, TEST_TEXT, False)]
+    add(
+        "session.start",
+        0,
+        sessionId="audit-cp-0001",
+        copilotVersion="1.0.98",
+        startTime=_iso(0),
+        context={"cwd": str(project), "branch": "main"},
+    )
     for i, (prompt, answer) in enumerate(zip(PROMPTS, ANSWERS)):
-        records.append(
-            {"type": "user.message", "timestamp": _iso(i * 5), "data": {"content": prompt}}
-        )
-        data = {"messageId": f"a{i}", "content": answer, "toolRequests": requests[i]}
-        records.append({"type": "assistant.message", "timestamp": _iso(i * 5 + 2), "data": data})
-    _jsonl(home / ".copilot" / "session-state" / "audit-cp-0001.jsonl", records)
+        add("user.message", i * 5, content=prompt)
+        if i < len(tools):
+            name, args, output, success = tools[i]
+            add(
+                "assistant.message",
+                i * 5 + 1,
+                messageId=f"t{i}",
+                content="",
+                model="example-model",
+                reasoningText=THINKING,
+                toolRequests=[
+                    {"toolCallId": f"c{i}", "name": name, "arguments": args, "type": "function"}
+                ],
+            )
+            start = {"toolCallId": f"c{i}", "toolName": name, "arguments": args}
+            add("tool.execution_start", i * 5 + 1, **start)
+            result: dict[str, Any] = {"toolCallId": f"c{i}", "success": success}
+            result["result"] = {"content": output, "detailedContent": output}
+            if not success:
+                result["shellExecution"] = {"exitCode": 1}
+            add("tool.execution_complete", i * 5 + 2, **result)
+        add("assistant.message", i * 5 + 2, messageId=f"a{i}", content=answer, toolRequests=[])
+    _jsonl(home / ".copilot" / "session-state" / "audit-cp-0001" / "events.jsonl", records)
 
 
 def aider(home: Path, project: Path) -> None:
+    # Aider ends its own lines with two spaces; the answer is written as it is.
     lines = [f"# aider chat started at {_time():%Y-%m-%d %H:%M:%S}", ""]
-    notes = [f"Added tide/importer.py to the chat.\n{FILE_TEXT}", TEST_TEXT, "Applied edit."]
+    notes = [
+        "Added tide/importer.py to the chat.",
+        "Applied edit to tide/importer.py",
+        "Tokens: 2.1k sent, 180 received.",
+    ]
     for prompt, answer, note in zip(PROMPTS, ANSWERS, notes):
-        lines += [f"#### {prompt}", ""]
-        lines += [f"> {line}" for line in note.splitlines()]
-        lines += ["", answer, ""]
+        lines += [f"#### {prompt}  ", "", answer, "", f"> {note}  ", ""]
     _text(project / ".aider.chat.history.md", "\n".join(lines))
 
 
-def _cline_like(home: Path, project: Path, extension: str, task_id: str, meta: bool) -> None:
-    def use(cid: str, name: str, args: dict) -> dict:
-        return {"type": "tool_use", "id": cid, "name": name, "input": args}
-
-    def result(cid: str, text: str) -> dict:
-        return {"type": "tool_result", "tool_use_id": cid, "content": text}
-
-    def says(*blocks: dict) -> dict:
-        return {"role": "assistant", "content": list(blocks)}
+def _cline_like(home: Path, project: Path, extension: str, task_id: str, *, roo: bool) -> None:
+    """A task folder: Roo and Kilo store times and native calls, Cline text-form ones as well."""
 
     def text(value: str) -> dict:
         return {"type": "text", "text": value}
 
-    env = "<environment_details>\n# VSCode Visible Files\ntide/importer.py\n</environment_details>"
-    history = [
-        {"role": "user", "content": [text(f"<task>\n{PROMPTS[0]}\n</task>"), text(env)]},
-        says(
-            {"type": "thinking", "thinking": THINKING},
-            use("t1", "read_file", READ_ARGS),
-            text(AFTER_CALL),
-        ),
-        {"role": "user", "content": [result("t1", FILE_TEXT), text(env)]},
-        says(text(ANSWERS[0])),
-        {"role": "user", "content": [text(PROMPTS[1]), text(env)]},
-        says(use("t2", "execute_command", TEST_ARGS)),
-        {"role": "user", "content": [result("t2", TEST_TEXT), text(env)]},
-        says(text(ANSWERS[1])),
+    label = "Workspace" if roo else "Working"
+    env = text(
+        "<environment_details>\n# VSCode Visible Files\ntide/importer.py\n\n"
+        f"# Current {label} Directory ({project}) Files\ntide/\n</environment_details>"
+    )
+    use = {"type": "tool_use", "id": "t1", "name": "read_file", "input": READ_ARGS}
+    done = {"type": "tool_result", "tool_use_id": "t1", "content": [text(FILE_TEXT)]}
+    if roo:
+        test = {"type": "tool_use", "id": "t2", "name": "execute_command", "input": TEST_ARGS}
+        failed = {"type": "tool_result", "tool_use_id": "t2", "content": TEST_TEXT}
+        tested = [{**failed, "is_error": True}]
+    else:
+        command = TEST_ARGS["command"]
+        test = text(
+            f"<execute_command>\n<command>{command}</command>\n"
+            "<requires_approval>false</requires_approval>\n</execute_command>"
+        )
+        tested = [text(f"[execute_command for '{command}'] Result:"), text(TEST_TEXT)]
+    history: list[dict] = [
+        {"role": "user", "content": [text(f"<task>\n{PROMPTS[0]}\n</task>"), env]},
+        {
+            "role": "assistant",
+            "content": [{"type": "thinking", "thinking": THINKING}, use, text(AFTER_CALL)],
+        },
+        {"role": "user", "content": [done, env]},
+        {"role": "assistant", "content": [text(ANSWERS[0])]},
+        {"role": "user", "content": [text(PROMPTS[1]), env]},
+        {"role": "assistant", "content": [test]},
+        {"role": "user", "content": [*tested, env]},
+        {"role": "assistant", "content": [text(ANSWERS[1])]},
         {"role": "user", "content": [text(PROMPTS[2])]},
-        says(text(ANSWERS[2])),
+        {"role": "assistant", "content": [text(ANSWERS[2])]},
     ]
-    task = home / ".config" / "Code" / "User" / "globalStorage" / extension / "tasks" / task_id
+    storage = home / ".config" / "Code" / "User" / "globalStorage" / extension
+    task = storage / "tasks" / task_id
+    first = int(_epoch(0) * 1000)
+    ui = [{"ts": first, "type": "say", "say": "task", "text": PROMPTS[0]}]
+    for index in range(len(history)):
+        shown = {"ts": int(_epoch(index) * 1000), "type": "say", "say": "text", "text": "..."}
+        if roo:
+            history[index]["ts"] = shown["ts"]
+        else:  # the index of the last stored record, see cline src/core/task/message-state.ts
+            shown["conversationHistoryIndex"] = index - index % 2
+        ui.append(shown)
     _text(task / "api_conversation_history.json", json.dumps(history))
-    ui = [
-        {"ts": int(_epoch(i) * 1000), "type": "say", "say": "text" if i else "task", "text": text_}
-        for i, text_ in enumerate([PROMPTS[0]] + ["..."] * (len(history) - 1))
-    ]
     _text(task / "ui_messages.json", json.dumps(ui))
-    if meta:
-        item = {"id": task_id, "ts": int(_epoch(0) * 1000), "workspace": str(project)}
+    if roo:
+        item = {"id": task_id, "ts": first, "task": PROMPTS[0], "workspace": str(project)}
         _text(task / "history_item.json", json.dumps(item))
+    else:
+        item = {"id": task_id, "ts": first, "task": PROMPTS[0]}
+        item["cwdOnTaskInitialization"] = str(project)
+        _text(storage / "state" / "taskHistory.json", json.dumps([item]))
 
 
 def cline(home: Path, project: Path) -> None:
-    _cline_like(home, project, "saoudrizwan.claude-dev", "1740000000001", meta=False)
+    _cline_like(home, project, "saoudrizwan.claude-dev", "1740000000001", roo=False)
 
 
 def roo_code(home: Path, project: Path) -> None:
-    _cline_like(home, project, "rooveterinaryinc.roo-cline", "1740000000002", meta=True)
+    _cline_like(home, project, "rooveterinaryinc.roo-cline", "1740000000002", roo=True)
 
 
 def kilo_code(home: Path, project: Path) -> None:
-    _cline_like(home, project, "kilocode.kilo-code", "1740000000003", meta=True)
+    _cline_like(home, project, "kilocode.kilo-code", "1740000000003", roo=True)
 
 
 def goose(home: Path, project: Path) -> None:
@@ -287,8 +370,8 @@ def goose(home: Path, project: Path) -> None:
             "toolCall": {"status": "success", "value": value},
         }
 
-    def response(cid: str, text: str) -> dict:
-        value = {"content": [{"type": "text", "text": text}], "isError": False}
+    def response(cid: str, text: str, is_error: bool = False) -> dict:
+        value = {"content": [{"type": "text", "text": text}], "isError": is_error}
         return {
             "type": "toolResponse",
             "id": cid,
@@ -312,7 +395,7 @@ def goose(home: Path, project: Path) -> None:
         ("assistant", [text(ANSWERS[0])]),
         ("user", [text(PROMPTS[1])]),
         ("assistant", [request("c2", "developer__shell", TEST_ARGS)]),
-        ("user", [response("c2", TEST_TEXT)]),
+        ("user", [response("c2", TEST_TEXT, True)]),
         ("assistant", [text(ANSWERS[1])]),
         ("user", [text(PROMPTS[2])]),
         ("assistant", [text(ANSWERS[2])]),
@@ -347,27 +430,23 @@ def crush(home: Path, project: Path) -> None:
     def part(kind: str, **data: Any) -> dict:
         return {"type": kind, "data": data}
 
-    def tool(cid: str, name: str, args: dict, output: str) -> list[dict]:
-        return [
-            part("tool_call", id=cid, name=name, input=json.dumps(args)),
-            part("tool_result", tool_call_id=cid, name=name, content=output, is_error=False),
-        ]
+    def call(cid: str, name: str, args: dict) -> dict:
+        data = {"id": cid, "name": name, "input": json.dumps(args), "finished": True}
+        return {"type": "tool_call", "data": data}
+
+    def result(cid: str, name: str, output: str, is_error: bool) -> dict:
+        data = {"tool_call_id": cid, "name": name, "content": output, "is_error": is_error}
+        return {"type": "tool_result", "data": data}
 
     turns = [
         ("user", [part("text", text=PROMPTS[0])]),
-        (
-            "assistant",
-            [
-                part("reasoning", thinking=THINKING),
-                *tool("c1", "view", READ_ARGS, FILE_TEXT),
-                part("text", text=ANSWERS[0]),
-            ],
-        ),
+        ("assistant", [part("reasoning", thinking=THINKING), call("c1", "view", READ_ARGS)]),
+        ("tool", [result("c1", "view", FILE_TEXT, False)]),
+        ("assistant", [part("text", text=ANSWERS[0])]),
         ("user", [part("text", text=PROMPTS[1])]),
-        (
-            "assistant",
-            [*tool("c2", "bash", TEST_ARGS, TEST_TEXT), part("text", text=ANSWERS[1])],
-        ),
+        ("assistant", [call("c2", "bash", TEST_ARGS)]),
+        ("tool", [result("c2", "bash", TEST_TEXT, True)]),
+        ("assistant", [part("text", text=ANSWERS[1])]),
         ("user", [part("text", text=PROMPTS[2])]),
         ("assistant", [part("text", text=ANSWERS[2])]),
     ]
@@ -424,9 +503,9 @@ def qwen(home: Path, project: Path) -> None:
             reply = {"id": f"fc{i}", "name": name, "response": {"output": output}}
             add(
                 "tool_result",
-                "model",
+                "user",
                 [{"functionResponse": reply}],
-                toolCallResult={"status": "success"},
+                toolCallResult={"callId": f"fc{i}", "status": ("success", "error")[i]},
             )
         add("assistant", "model", [{"text": answer}])
     _jsonl(home / ".qwen" / "projects" / "tide-tracker" / "chats" / f"{sid}.jsonl", records)
@@ -439,13 +518,21 @@ def zed(home: Path, project: Path) -> None:
     def agent(blocks: list, results: dict | None = None) -> dict:
         return {"Agent": {"content": blocks, "tool_results": results or {}}}
 
-    def step(cid: str, name: str, args: dict, output: str, answer: str) -> dict:
-        use = {"id": cid, "name": name, "input": args, "is_input_complete": True}
+    def step(
+        cid: str, name: str, args: dict, output: str, answer: str, is_error: bool = False
+    ) -> dict:
+        use = {
+            "id": cid,
+            "name": name,
+            "raw_input": json.dumps(args),
+            "input": {"type": "json", "value": args},
+            "is_input_complete": True,
+        }
         result = {
             "tool_use_id": cid,
             "tool_name": name,
-            "is_error": False,
-            "content": {"Text": output},
+            "is_error": is_error,
+            "content": [{"Text": output}],
         }
         blocks = [{"Thinking": {"text": THINKING}}, {"ToolUse": use}, {"Text": answer}]
         return agent(blocks, {cid: result})
@@ -456,7 +543,7 @@ def zed(home: Path, project: Path) -> None:
             user("u1", PROMPTS[0]),
             step("c1", "read_file", READ_ARGS, FILE_TEXT, ANSWERS[0]),
             user("u2", PROMPTS[1]),
-            step("c2", "terminal", TEST_ARGS, TEST_TEXT, ANSWERS[1]),
+            step("c2", "terminal", TEST_ARGS, TEST_TEXT, ANSWERS[1], True),
             user("u3", PROMPTS[2]),
             agent([{"Text": ANSWERS[2]}]),
         ],
@@ -467,7 +554,7 @@ def zed(home: Path, project: Path) -> None:
         "id": "audit-zed-0001",
         "summary": "",
         "updated_at": _iso(15),
-        "data_type": "json",
+        "data_type": "json",  # Zed itself compresses with zstd, an optional dependency here
         "data": json.dumps(data).encode("utf-8"),
         "parent_id": None,
         "folder_paths": str(project),
@@ -477,7 +564,15 @@ def zed(home: Path, project: Path) -> None:
 
 
 def factory_droid(home: Path, project: Path) -> None:
-    records: list[dict] = [{"type": "session_start", "title": "", "cwd": str(project)}]
+    records: list[dict] = [
+        {
+            "type": "session_start",
+            "id": "b1b2c3d4-e5f6-4890-abcd-ef1234567890",
+            "version": 2,
+            "title": "",
+            "cwd": str(project),
+        }
+    ]
 
     def add(role: str, content: list) -> None:
         n = len(records)
@@ -497,7 +592,9 @@ def factory_droid(home: Path, project: Path) -> None:
             name, args, output = tools[i]
             use = {"type": "tool_use", "id": f"t{i}", "name": name, "input": args}
             add("assistant", [{"type": "thinking", "thinking": THINKING}, use])
-            add("user", [{"type": "tool_result", "tool_use_id": f"t{i}", "content": output}])
+            result = {"type": "tool_result", "tool_use_id": f"t{i}", "is_error": bool(i)}
+            body = [{"type": "text", "text": output}] if i == 0 else output  # both are written
+            add("user", [{**result, "content": body}])
         add("assistant", [{"type": "text", "text": answer}])
     sid = "b1b2c3d4-e5f6-4890-abcd-ef1234567890"
     _jsonl(home / ".factory" / "sessions" / "tide-tracker" / f"{sid}.jsonl", records)
@@ -505,7 +602,9 @@ def factory_droid(home: Path, project: Path) -> None:
 
 def hermes(home: Path, project: Path) -> None:
     def row(role: str, content: str, minute: int, **extra: Any) -> dict:
-        base = dict.fromkeys(("tool_call_id", "tool_calls", "tool_name", "reasoning"))
+        base = dict.fromkeys(
+            ("tool_call_id", "tool_calls", "tool_name", "reasoning", "reasoning_content")
+        )
         base.update(
             session_id="audit-hermes-0001",
             role=role,
@@ -513,6 +612,8 @@ def hermes(home: Path, project: Path) -> None:
             timestamp=_epoch(minute),
             active=1,
             compacted=0,
+            _compressed_summary=0,
+            message_uid=f"{role}-{minute}",
         )
         return {**base, **extra}
 
@@ -520,6 +621,8 @@ def hermes(home: Path, project: Path) -> None:
         function = {"name": name, "arguments": json.dumps(args)}
         return json.dumps([{"id": cid, "call_id": cid, "type": "function", "function": function}])
 
+    # A tool reports its outcome inside its own JSON; plain text has none.
+    test_run = json.dumps({"output": TEST_TEXT, "exit_code": 1, "error": None})
     messages = [
         row("user", PROMPTS[0], 0),
         row(
@@ -527,13 +630,14 @@ def hermes(home: Path, project: Path) -> None:
             "",
             1,
             reasoning=THINKING,
+            reasoning_content=THINKING,
             tool_calls=calls("c1", "read_file", READ_ARGS),
         ),
         row("tool", FILE_TEXT, 2, tool_call_id="c1", tool_name="read_file"),
         row("assistant", ANSWERS[0], 3),
         row("user", PROMPTS[1], 5),
         row("assistant", "", 6, tool_calls=calls("c2", "terminal", TEST_ARGS)),
-        row("tool", TEST_TEXT, 7, tool_call_id="c2", tool_name="terminal"),
+        row("tool", test_run, 7, tool_call_id="c2", tool_name="terminal"),
         row("assistant", ANSWERS[1], 8),
         row("user", PROMPTS[2], 10),
         row("assistant", ANSWERS[2], 11),

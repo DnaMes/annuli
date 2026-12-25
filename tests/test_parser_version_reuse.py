@@ -399,8 +399,8 @@ def test_explicit_parser_version_is_not_overwritten(tmp_path):
     assert [s.parser_version for s in FakeExtractor(src).extract_sessions()] == [1, 1]
 
 
-def test_gemini_declares_parser_version_five():
-    assert GeminiCLIExtractor.PARSER_VERSION == 5
+def test_gemini_declares_parser_version_six():
+    assert GeminiCLIExtractor.PARSER_VERSION == 6
     assert BaseExtractor.PARSER_VERSION == 1
 
 

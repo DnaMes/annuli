@@ -18,6 +18,7 @@ from ..utils.paths import make_thread_id
 from ..utils.sqlite_copy import copy_sqlite_with_sidecars
 from ..utils.tool_text import call_line
 from .base import BaseExtractor
+from .tool_records import OpenCalls, call_record, json_args
 
 logger = logging.getLogger(__name__)
 
@@ -76,6 +77,7 @@ _MESSAGE_COLUMNS = (
     "active",
     "compacted",
     "_compressed_summary",
+    "message_uid",
     "display_kind",
 )
 
@@ -170,7 +172,7 @@ class HermesExtractor(BaseExtractor):
     """Reads ``~/.hermes/profiles/*/state.db`` and ``~/.hermes/state.db`` via scratch copies."""
 
     tool = Tool.HERMES
-    PARSER_VERSION = 2
+    PARSER_VERSION = 3
     AUTOMATED_BYPASSES_PROMPT_FLOOR = True
 
     def __init__(self, hermes_root: Optional[Path] = None) -> None:
@@ -497,7 +499,8 @@ class HermesExtractor(BaseExtractor):
             rows = rows[:_MAX_MESSAGES_PER_SESSION]
 
         messages: List[UnifiedMessage] = []
-        pending_calls: Dict[str, List[int]] = {}
+        calls = OpenCalls()
+        by_uid: Dict[Tuple[str, str], UnifiedMessage] = {}
         last_assistant_idx = -1
 
         for raw in rows:
@@ -510,22 +513,16 @@ class HermesExtractor(BaseExtractor):
                 continue
 
             ts = _safe_ts(data.get("timestamp"), fallback)
-            active_val = data.get("active")
-            is_active = True
-            if active_val is not None and active_val in (0, False):
-                is_active = False
+            # active=0 alone is a rewound row; with compacted=1 the model no longer sees it, but
+            # the chat still shows it (hermes-agent ``persistence/conversation/messages.py``).
+            archived = data.get("compacted") not in (None, 0, False)
+            is_active = data.get("active") not in (0, False) or archived
 
-            compacted = data.get("compacted")
-            compressed = data.get("_compressed_summary")
+            compressed = data.get("_compressed_summary")  # a flag; older stores put the text here
             display_kind = data.get("display_kind")
-            if (compacted not in (None, 0, False)) or (
-                isinstance(compressed, str) and compressed.strip()
-            ):
-                text = (
-                    compressed
-                    if isinstance(compressed, str) and compressed.strip()
-                    else (_clean_str(data.get("content")) or "")
-                )
+            if compressed not in (None, 0, False, "", "0"):
+                is_text = isinstance(compressed, str) and compressed.strip() not in ("", "1")
+                text = compressed if is_text else (_clean_str(data.get("content")) or "")
                 messages.append(
                     UnifiedMessage(
                         role=Role.INFO,
@@ -537,7 +534,13 @@ class HermesExtractor(BaseExtractor):
                 )
                 continue
 
-            if display_kind in ("steer", "internal_notification"):
+            # A compaction writes the rows it keeps a second time, under the same uid.
+            uid = _clean_str(data.get("message_uid"))
+            if uid and (role_raw, uid) in by_uid:
+                by_uid[role_raw, uid].active |= is_active
+                continue
+
+            if display_kind in ("hidden", "internal_notification"):
                 content = _clean_str(data.get("content")) or ""
                 messages.append(
                     UnifiedMessage(
@@ -561,12 +564,13 @@ class HermesExtractor(BaseExtractor):
                     )
                 )
             elif role_raw == "assistant":
-                content, reasoning, call_ids = self._format_assistant(data)
+                content, reasoning, tool_calls = self._format_assistant(data)
                 msg = UnifiedMessage(
                     role=Role.ASSISTANT,
                     content=content[:_MAX_CONTENT_CHARS],
                     timestamp=ts,
                     reasoning=reasoning,
+                    tool_calls=[calls.add(call) for call in tool_calls],
                     active=is_active,
                 )
                 token_count = data.get("token_count")
@@ -574,53 +578,52 @@ class HermesExtractor(BaseExtractor):
                     msg.tokens = {"total": int(token_count)}
                 messages.append(msg)
                 last_assistant_idx = len(messages) - 1
-                for cid in call_ids:
-                    pending_calls.setdefault(cid, []).append(last_assistant_idx)
             elif role_raw == "tool":
                 content = _clean_str(data.get("content")) or ""
-                messages.append(
-                    UnifiedMessage(
-                        role=Role.TOOL,
-                        content=content[:_MAX_CONTENT_CHARS],
-                        timestamp=ts,
-                        active=is_active,
-                    )
+                status, details = self._tool_status(content)
+                result = calls.result_message(
+                    _clean_str(data.get("tool_call_id")),
+                    content[:_MAX_CONTENT_CHARS],
+                    status,
+                    ts,
+                    **details,
                 )
-                call_id = _clean_str(data.get("tool_call_id"))
-                if call_id and call_id in pending_calls and pending_calls[call_id]:
-                    idx = pending_calls[call_id].pop(0)
-                    if 0 <= idx < len(messages):
-                        owner = messages[idx]
-                        if owner.role == Role.ASSISTANT:
-                            status, is_error = self._tool_status(data, content)
-                            name = _clean_str(data.get("tool_name")) or "tool"
-                            owner.tool_events = list(owner.tool_events) + [
-                                {
-                                    "name": name,
-                                    "status": status,
-                                    "duration_ms": None,
-                                    "is_error": is_error,
-                                }
-                            ]
+                result.active = is_active
+                messages.append(result)
             else:
                 self._count("records_unknown")
+                continue
+            if uid:
+                by_uid[role_raw, uid] = messages[-1]
 
         return messages, last_assistant_idx
 
     @staticmethod
-    def _tool_status(data: Dict[str, Any], content: str) -> Tuple[str, bool]:
-        finish = data.get("finish_reason")
-        if isinstance(finish, str) and finish.lower() in {"error", "failed", "failure"}:
-            return "failed", True
-        low = content.lower()
-        if "error" in low or "failed" in low:
-            return "failed", True
-        return "completed", False
+    def _tool_status(content: str) -> Tuple[Optional[str], Dict[str, Any]]:
+        """Outcome a tool reported inside its own JSON result; the store has no status column.
 
-    def _format_assistant(self, data: Dict[str, Any]) -> Tuple[str, Optional[str], List[str]]:
+        Same fields as hermes-agent ``agent/display.py`` ``_detect_tool_failure``. Plain text
+        says nothing, whatever words it contains.
+        """
+        try:  # a warning may follow the JSON
+            result, _end = json.JSONDecoder().raw_decode(content.lstrip())
+        except (ValueError, RecursionError):
+            return None, {}
+        if not isinstance(result, dict):
+            return None, {}
+        exit_code = result.get("exit_code")
+        if isinstance(exit_code, int) and not isinstance(exit_code, bool):
+            return ("failed" if exit_code else "completed"), {"exit_code": exit_code}
+        if result.get("success") is False or result.get("error"):
+            return "failed", {}
+        return ("completed" if result.get("success") is True else None), {}
+
+    def _format_assistant(
+        self, data: Dict[str, Any]
+    ) -> Tuple[str, Optional[str], List[Dict[str, Any]]]:
         text_parts: List[str] = []
         reasoning_parts: List[str] = []
-        call_ids: List[str] = []
+        tool_calls: List[Dict[str, Any]] = []
 
         base_content = _clean_str(data.get("content"))
         if base_content:
@@ -628,7 +631,7 @@ class HermesExtractor(BaseExtractor):
 
         for key in ("reasoning", "reasoning_content"):
             part = _clean_str(data.get(key))
-            if part:
+            if part and part not in reasoning_parts:  # both columns often hold one text
                 reasoning_parts.append(part)
 
         raw_calls = data.get("tool_calls")
@@ -643,6 +646,7 @@ class HermesExtractor(BaseExtractor):
                         continue
                     fn = entry.get("function")
                     name = "tool"
+                    args = None
                     args_text = ""
                     if isinstance(fn, dict):
                         if isinstance(fn.get("name"), str):
@@ -660,8 +664,7 @@ class HermesExtractor(BaseExtractor):
                     suffix = f" {args_text}" if args_text else ""
                     text_parts.append(call_line(name, suffix))
                     call_id = entry.get("call_id") or entry.get("id")
-                    if isinstance(call_id, str) and call_id:
-                        call_ids.append(call_id)
+                    tool_calls.append(call_record(call_id, name, json_args(args)))
         content = "\n".join(text_parts)
         reasoning = "\n".join(reasoning_parts) if reasoning_parts else None
-        return content, reasoning, call_ids
+        return content, reasoning, tool_calls

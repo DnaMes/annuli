@@ -170,9 +170,9 @@ def test_qwen_basic_transcript(home):
     assert SECRET_SENTINEL not in " ".join(m.content for m in session.messages)
     assistant = next(m for m in session.messages if m.message_id == "a1")
     assert assistant.reasoning
-    assert assistant.tool_events[0]["status"] == "completed"
+    assert assistant.tool_calls[0]["status"] == "completed"
     failed = next(m for m in session.messages if m.message_id == "a2")
-    assert failed.tool_events[0]["status"] == "failed"
+    assert failed.tool_calls[0]["status"] == "failed"
 
 
 def test_qwen_branch_abandonment(home):
@@ -317,7 +317,7 @@ def test_qwen_registered():
 
 
 def test_qwen_parser_version():
-    assert PARSER_VERSION == 3
+    assert PARSER_VERSION == 4
 
 
 def test_qwen_record_limit_bounds_memory(home, monkeypatch):

@@ -38,16 +38,16 @@ JSON and JSONL sources are opened using standard Python read-only file streams. 
 | `gemini-cli` | `~/.gemini/tmp/*/chats/session-*.jsonl`, `~/.gemini/tmp/*/chats/session-*.json`, `~/.gemini/tmp/*/chats/*/*.jsonl` |
 | `codex` | `~/.codex/sessions/*/*/*/rollout-*.jsonl`, `~/.codex/archived_sessions/**/rollout-*.jsonl[.zst]`, scratch copy of `~/.codex/state_5.sqlite` |
 | `cursor` | Scratch copy of `~/.config/Cursor/User/globalStorage/state.vscdb` (`cursorDiskKV` rows `composerData:*` and sidebar chat data); `~/.cursor/projects/*/agent-transcripts/**/*.jsonl` |
-| `vscode-copilot` | `~/.config/Code/User/workspaceStorage/*/chatSessions/*.json`, `~/.config/Code/User/workspaceStorage/*/chatSessions/*.jsonl` |
+| `vscode-copilot` | `~/.config/Code/User/workspaceStorage/*/chatSessions/*.json`, `~/.config/Code/User/workspaceStorage/*/chatSessions/*.jsonl`, `~/.config/Code/User/globalStorage/emptyWindowChatSessions/*` |
 | `visual-studio-copilot` | Read-only MessagePack files at `<project>/.vs/<solution>/copilot-chat/*/sessions/*`, discovered below `~/source/repos`, extra profiles, the current project and `ANNULI_VISUAL_STUDIO_PROJECT_PATHS` |
-| `copilot-cli` | `~/.copilot/session-state/*.jsonl` |
+| `copilot-cli` | `~/.copilot/session-state/*/events*.jsonl`, `~/.copilot/session-state/*.jsonl` (`COPILOT_HOME` moves the root) |
 | `opencode` | `~/.local/share/opencode/storage/session/**/ses_*.json`, `~/.opencode/storage/session/**/ses_*.json`, read-only `~/.local/share/opencode/opencode.db` and `~/.opencode/opencode.db` |
 | `antigravity` | `~/.gemini/antigravity{,-cli,-ide}/brain/*/.system_generated/logs/transcript_full.jsonl` (or `transcript.jsonl`); scratch copy of `conversation_summaries.db`; fallback `task.md` / `walkthrough.md` |
 | `aider` | `~/**/.aider.chat.history.md` (per project root) |
 | `pi` | `~/.pi/agent/sessions/--*--/*.jsonl`, `~/.omp/agent/sessions/--*--/*.jsonl`, `~/.prime/agent/sessions/--*--/*.jsonl` |
 | `command-code` | `~/.commandcode/projects/<slug>/*.{jsonl,meta.json,checkpoints.jsonl}` |
 | `hermes` | Scratch copies of `~/.hermes/profiles/*/state.db` and `~/.hermes/state.db` |
-| `cline` | `~/.config/<Editor>/User/globalStorage/saoudrizwan.claude-dev/tasks/*/api_conversation_history.json`, `~/.cline/data/sessions/*.json` |
+| `cline` | `~/.config/<Editor>/User/globalStorage/saoudrizwan.claude-dev/tasks/*/api_conversation_history.json` and `state/taskHistory.json` beside it, `~/.cline/data/sessions/*.json`, `~/.cline/data/sessions/*/*.json` |
 | `roo-code` | `~/.config/<Editor>/User/globalStorage/rooveterinaryinc.roo-cline/tasks/*/api_conversation_history.json` |
 | `kilo-code` | `~/.config/<Editor>/User/globalStorage/kilocode.kilo-code/tasks/*/api_conversation_history.json` |
 | `goose` | Scratch copy of `~/.local/share/goose/sessions/sessions.db`, `~/.config/goose/sessions/sessions.db`, `$XDG_DATA_HOME/goose/sessions/sessions.db`, `~/.local/share/Block/goose/data/sessions/sessions.db` |

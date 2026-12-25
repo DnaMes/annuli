@@ -59,6 +59,43 @@ def test_gemini_tool_output_is_text_not_json(sessions):
     assert not any(audit_home.THINKING in m.content for m in sessions["gemini-cli"].messages)
 
 
+# Tools whose store reports no outcome for the first call: Hermes reads a file as plain text.
+@pytest.mark.parametrize(
+    ("tool", "statuses"),
+    [
+        ("vscode-copilot", ["completed", "completed"]),
+        ("copilot-cli", ["completed", "failed"]),
+        ("cline", ["completed", "completed"]),
+        ("roo-code", ["completed", "failed"]),
+        ("kilo-code", ["completed", "failed"]),
+        ("goose", ["completed", "failed"]),
+        ("crush", ["completed", "failed"]),
+        ("qwen", ["completed", "failed"]),
+        ("zed", ["completed", "failed"]),
+        ("factory-droid", ["completed", "failed"]),
+        ("hermes", [None, "failed"]),
+    ],
+)
+def test_calls_keep_input_output_and_reported_status(sessions, tool, statuses):
+    session = sessions[tool]
+    read, test = [c for m in session.messages for c in m.tool_calls]
+    assert read["input"] == audit_home.READ_ARGS
+    assert test["input"]["command"] == audit_home.TEST_ARGS["command"]
+    assert read["output"] == audit_home.FILE_TEXT
+    assert "1 failed, 3 passed" in test["output"]
+    assert [read["status"], test["status"]] == statuses
+    assert session.project_path
+    assert any(audit_home.THINKING in (m.reasoning or "") for m in session.messages)
+    assert not any(audit_home.THINKING in m.content for m in session.messages)
+
+
+@pytest.mark.parametrize("tool", ["cline", "roo-code", "kilo-code"])
+def test_task_records_have_their_own_times(sessions, tool):
+    times = [m.timestamp for m in sessions[tool].messages if m.role != Role.TOOL]
+    assert times == sorted(times)
+    assert len(set(times)) > 5
+
+
 def test_qwen_ends_at_its_last_record_not_at_the_file_time(sessions):
     session = sessions["qwen"]
     assert session.last_updated == max(m.timestamp for m in session.messages)

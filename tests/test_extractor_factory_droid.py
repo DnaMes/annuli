@@ -112,7 +112,7 @@ def test_factory_basic_transcript(home):
     assistant = next(m for m in session.messages if m.role == Role.ASSISTANT)
     assert assistant.reasoning == "plan"
     assert "[Tool: read]" in assistant.content
-    assert assistant.tool_events[0]["status"] == "completed"
+    assert assistant.tool_calls[0]["status"] == "completed"
     assert any(m.role == Role.TOOL for m in session.messages)
 
 
@@ -250,7 +250,7 @@ def test_factory_late_error_result_marks_event_failed(home):
 
     _, sessions = _extract()
 
-    event = next(m for m in sessions[0].messages if m.tool_events).tool_events[0]
+    event = next(m for m in sessions[0].messages if m.tool_calls).tool_calls[0]
     assert event["status"] == "failed" and event["is_error"] is True
 
 
@@ -321,4 +321,4 @@ def test_factory_registered():
 
 
 def test_factory_parser_version():
-    assert PARSER_VERSION == 2
+    assert PARSER_VERSION == 3

@@ -10,7 +10,7 @@ import tempfile
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, Iterator, List, Optional, Set, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Set
 
 from ..core.models import Role, TitleSource, Tool, UnifiedMessage, UnifiedSession
 from ..utils.paths import make_thread_id
@@ -38,10 +38,11 @@ from .sqlite_common import (
     table_columns,
     tool_result_status,
 )
+from .tool_records import OpenCalls, call_record, public_args
 
 logger = logging.getLogger(__name__)
 
-PARSER_VERSION = 2
+PARSER_VERSION = 3
 
 _SESSION_FIELDS = (
     "id",
@@ -70,7 +71,7 @@ class GooseExtractor(BaseExtractor):
     """Reads Goose ``sessions.db`` via scratch copies (never opens originals)."""
 
     tool = Tool.GOOSE
-    PARSER_VERSION = 2
+    PARSER_VERSION = 3
 
     def __init__(self, goose_roots: Optional[List[Path]] = None) -> None:
         self.goose_roots = goose_roots
@@ -261,7 +262,7 @@ class GooseExtractor(BaseExtractor):
             return []
 
         messages: List[UnifiedMessage] = []
-        pending_tools: Dict[str, Tuple[int, int]] = {}
+        calls = OpenCalls()
         fetched_bytes = 0
         unknown_types: Set[str] = set()
 
@@ -306,32 +307,9 @@ class GooseExtractor(BaseExtractor):
                 kind,
                 model_name if role_raw == "assistant" else None,
                 unknown_types,
+                calls,
             )
-            if parsed.main is not None:
-                if parsed.main.role == Role.ASSISTANT:
-                    idx = len(messages)
-                    messages.append(parsed.main)
-                    for call_id, event_idx in parsed.tool_call_ids:
-                        pending_tools[call_id] = (idx, event_idx)
-                else:
-                    messages.append(parsed.main)
-            messages.extend(parsed.extras)
-
-            for call_id, status, is_error in parsed.tool_updates:
-                entry = pending_tools.get(call_id)
-                if entry is None:
-                    continue
-                owner_idx, event_idx = entry
-                if owner_idx >= len(messages):
-                    continue
-                owner = messages[owner_idx]
-                if (
-                    owner.role == Role.ASSISTANT
-                    and owner.tool_events
-                    and event_idx < len(owner.tool_events)
-                ):
-                    owner.tool_events[event_idx]["status"] = status
-                    owner.tool_events[event_idx]["is_error"] = is_error
+            messages.extend(m for m in (parsed.main, *parsed.extras) if m is not None)
 
         for utype in unknown_types:
             self._count("records_unknown")
@@ -385,8 +363,6 @@ def _parse_content_blocks(raw: Any) -> Optional[List[Any]]:
 class _ParsedRow:
     main: Optional[UnifiedMessage] = None
     extras: List[UnifiedMessage] = field(default_factory=list)
-    tool_call_ids: List[Tuple[str, int]] = field(default_factory=list)
-    tool_updates: List[Tuple[str, str, bool]] = field(default_factory=list)
 
 
 def _parse_row_blocks(
@@ -396,13 +372,12 @@ def _parse_row_blocks(
     kind: str,
     model_name: Optional[str],
     unknown_types: Set[str],
+    calls: OpenCalls,
 ) -> _ParsedRow:
     text_parts: List[str] = []
     reasoning_parts: List[str] = []
-    tool_events: List[Dict[str, Any]] = []
+    tool_calls: List[Dict[str, Any]] = []
     extras: List[UnifiedMessage] = []
-    tool_call_ids: List[Tuple[str, int]] = []
-    tool_updates: List[Tuple[str, str, bool]] = []
 
     for block in blocks:
         if not isinstance(block, dict):
@@ -424,41 +399,29 @@ def _parse_row_blocks(
             call_id = block.get("id")
             tool_call = block.get("toolCall")
             name = "tool"
-            args_suffix = ""
+            arguments = None
             if isinstance(tool_call, dict) and tool_call.get("status") != "error":
                 value = tool_call.get("value")
                 if isinstance(value, dict):
                     if isinstance(value.get("name"), str):
                         name = value["name"]
-                    args_suffix = render_tool_arguments(
-                        value.get("arguments"), is_secret_field_name
-                    )
-            text_parts.append(call_line(name, args_suffix))
-            event_idx = len(tool_events)
-            tool_events.append(
-                {
-                    "name": name,
-                    "status": "completed",
-                    "duration_ms": None,
-                    "is_error": False,
-                }
+                    arguments = value.get("arguments")
+            text_parts.append(
+                call_line(name, render_tool_arguments(arguments, is_secret_field_name))
             )
-            if isinstance(call_id, str) and call_id:
-                tool_call_ids.append((call_id, event_idx))
+            call = calls.add(call_record(call_id, name, public_args(arguments)))
+            if isinstance(tool_call, dict) and tool_call.get("status") == "error":
+                # The model asked for a call goose could not read; it never ran.
+                call.update(status="failed", is_error=True, output=tool_call.get("error"))
+            tool_calls.append(call)
         elif btype == "toolResponse":
             call_id = block.get("id")
-            body = _tool_response_body(block.get("toolResult"))
+            body = cap_text(_tool_response_body(block.get("toolResult")), MAX_TOOL_OUTPUT_CHARS)
+            result = calls.result_message(
+                call_id, body, _goose_tool_status(block.get("toolResult")), ts
+            )
             if body:
-                extras.append(
-                    UnifiedMessage(
-                        role=Role.TOOL,
-                        content=cap_text(body, MAX_TOOL_OUTPUT_CHARS),
-                        timestamp=ts,
-                    )
-                )
-            status, is_error = _goose_tool_status(block.get("toolResult"))
-            if isinstance(call_id, str) and call_id:
-                tool_updates.append((call_id, status, is_error))
+                extras.append(result)
         elif btype == "systemNotification":
             msg = block.get("msg")
             if isinstance(msg, str) and msg.strip():
@@ -499,35 +462,28 @@ def _parse_row_blocks(
             timestamp=ts,
             kind=kind,
         )
-    elif role_raw == "assistant" and (content.strip() or reasoning or tool_events):
+    elif role_raw == "assistant" and (content.strip() or reasoning or tool_calls):
         main = UnifiedMessage(
             role=Role.ASSISTANT,
             content=cap_text(content, MAX_CONTENT_CHARS),
             timestamp=ts,
             reasoning=reasoning,
-            tool_events=tool_events,
+            tool_calls=tool_calls,
             model=model_name,
         )
 
     return _ParsedRow(
         main=main,
         extras=extras,
-        tool_call_ids=tool_call_ids,
-        tool_updates=tool_updates,
     )
 
 
-def _goose_tool_status(tool_result: Any) -> Tuple[str, bool]:
+def _goose_tool_status(tool_result: Any) -> Optional[str]:
     if not isinstance(tool_result, dict):
-        return "completed", False
-    status = tool_result.get("status")
-    is_error = False
-    if status == "error":
-        return "failed", True
+        return None
     value = tool_result.get("value")
-    if isinstance(value, dict) and value.get("isError") in (True, 1):
-        is_error = True
-    return tool_result_status(status, is_error)
+    is_error = isinstance(value, dict) and value.get("isError")
+    return tool_result_status(tool_result.get("status"), is_error)[0]
 
 
 def _tool_response_body(tool_result: Any) -> str:
