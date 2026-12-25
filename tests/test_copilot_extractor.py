@@ -366,6 +366,30 @@ def test_session_folder_with_results_and_reasoning(monkeypatch, tmp_path):
     assert skill.kind == "injected_context"
 
 
+def test_thinking_of_a_stopped_turn_is_kept_once(monkeypatch, tmp_path):
+    records = [
+        _event("user.message", 0, content="first"),
+        _event("assistant.reasoning", 1, content="plan A"),
+        _event("assistant.message", 2, content="answer A", reasoningText="plan A"),
+        _event("assistant.reasoning", 3, content="plan A"),
+        _event("user.message", 4, content="second"),
+        _event("assistant.reasoning", 5, content="plan B"),
+        _event("user.message", 6, content="third"),
+        _event("assistant.reasoning", 7, content="plan C"),
+    ]
+    _write_events(tmp_path, "stopped", "events.jsonl", records)
+    session = _only_session(tmp_path, monkeypatch)
+
+    assert [(m.role.value, m.content, m.reasoning) for m in session.messages] == [
+        ("user", "first", None),
+        ("assistant", "answer A", "plan A"),
+        ("user", "second", None),
+        ("assistant", "", "plan B"),
+        ("user", "third", None),
+        ("assistant", "", "plan C"),
+    ]
+
+
 def test_archived_journals_come_first_without_the_checkpoint_copy(monkeypatch, tmp_path):
     first = _event("user.message", 1, content="first")
     second = _event("user.message", 2, content="second")

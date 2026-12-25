@@ -70,7 +70,7 @@ def _tool_outcome(data: Dict[str, Any]) -> Tuple[str, Optional[str], Dict[str, A
 class CopilotCLIExtractor(BaseExtractor):
     """Extract chat history from GitHub Copilot CLI."""
 
-    PARSER_VERSION = 2
+    PARSER_VERSION = 3  # 3: thinking of a turn that stopped before its answer
 
     def __init__(self):
         self.base_path = Path(os.environ.get("COPILOT_HOME") or Path.home() / ".copilot")
@@ -129,6 +129,7 @@ class CopilotCLIExtractor(BaseExtractor):
         calls = OpenCalls()
         known_calls = set()
         pending_reasoning: List[str] = []
+        reasoning_at = datetime.min
 
         def add_calls(
             requests: Iterable[Tuple[Any, Any, Any]], timestamp: datetime, **fields: Any
@@ -146,6 +147,14 @@ class CopilotCLIExtractor(BaseExtractor):
                 )
                 known_calls.add(call_id)
             messages.append(message)
+
+        def flush_reasoning() -> None:
+            """Keep thinking that no assistant message followed, unless it repeats the last one."""
+            reasoning = "\n".join(pending_reasoning)
+            pending_reasoning.clear()
+            told = next((m.reasoning for m in reversed(messages) if m.reasoning), None)
+            if reasoning and reasoning != told:
+                add_calls([], reasoning_at, reasoning=reasoning)
 
         for record in _records(path):
             record_type = record.get("type", "")
@@ -176,7 +185,7 @@ class CopilotCLIExtractor(BaseExtractor):
                     project_path = trusted.group(1)
 
             elif record_type == "user.message":
-                pending_reasoning.clear()
+                flush_reasoning()
                 content = data.get("content", "")
                 if content:
                     # Skills, schedules, autopilot and parent agents also write "user" events.
@@ -198,6 +207,7 @@ class CopilotCLIExtractor(BaseExtractor):
             elif record_type == "assistant.reasoning":
                 if data.get("content"):
                     pending_reasoning.append(str(data["content"]))
+                    reasoning_at = timestamp
 
             elif record_type == "assistant.message":
                 content = data.get("content") or ""
@@ -240,6 +250,7 @@ class CopilotCLIExtractor(BaseExtractor):
 
             elif not record_type.startswith(_QUIET_EVENTS):
                 self._count("records_unknown")
+        flush_reasoning()
 
         if created_at is None:
             created_at = datetime.fromtimestamp(path.stat().st_mtime)

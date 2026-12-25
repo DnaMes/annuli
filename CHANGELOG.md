@@ -9,6 +9,11 @@ The version is the single source of truth in `annuli/__init__.py`.
 
 - `/search` page with tool, project and date filters, highlighted snippets, semantic match badges and pagination; Ctrl+K opens it.
 
+### Fixed
+
+- Copilot CLI: the thinking of a turn that was stopped before its answer is imported instead of
+  dropped. Copilot CLI sessions are read again once.
+
 ## [2.7.0] - 2026-12-25
 
 ### Security
