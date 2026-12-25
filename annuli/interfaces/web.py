@@ -12,7 +12,6 @@ from typing import Optional
 from urllib.parse import quote, urlencode
 
 import markdown
-import nh3
 from flask import Flask, Response, g, has_request_context, jsonify, request
 from werkzeug.middleware.proxy_fix import ProxyFix
 
@@ -66,9 +65,6 @@ from .web_data import (
     search_index,
 )
 from .web_formatting import (
-    SANITIZE_ATTRS,
-    SANITIZE_TAGS,
-    SANITIZE_URL_SCHEMES,
     format_compact_token_count,
     format_message_content,
     format_session_duration,
@@ -76,6 +72,7 @@ from .web_formatting import (
     format_tool_calls,
     is_automated_origin,
     render_markdown,
+    sanitize_rendered_html,
     session_row_tokens,
     should_show_prompt_outline,
 )
@@ -675,14 +672,7 @@ def rules():
             rules_text = f.read()
     if rules_text and markdown:
         rules_text = render_markdown(rules_text)
-        rules_text = nh3.clean(
-            rules_text,
-            tags=SANITIZE_TAGS,
-            attributes=SANITIZE_ATTRS,
-            url_schemes=SANITIZE_URL_SCHEMES,
-            strip_comments=True,
-            link_rel=None,
-        )
+        rules_text = sanitize_rendered_html(rules_text)
     elif rules_text:
         rules_text = html.escape(rules_text).replace("\n", "<br>")
     return render("rules", active="rules", rules=rules_text, title="Rules")

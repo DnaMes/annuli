@@ -134,6 +134,20 @@ def _clean_transcript_noise(text: str) -> str:
     return cleaned
 
 
+# A tag matches first, so nothing inside one is ever edited: the HTML is already sanitised.
+_RENDERED_NOISE_RE = re.compile(
+    r"(<[^>]*>)|\[Tool Result\]|^\s*(?:Prompt|No files found)\s*$",
+    flags=re.IGNORECASE | re.MULTILINE,
+)
+
+
+def _clean_rendered_noise(rendered_html: str) -> str:
+    """:func:`_clean_transcript_noise` for sanitised HTML; edits text between tags only."""
+    return _normalize_message_text(
+        _RENDERED_NOISE_RE.sub(lambda match: match.group(1) or "", rendered_html)
+    )
+
+
 _COMMAND_NOISE_LINE_RE = re.compile(
     r"^(?:\[command:[^\]]*\]|\[/?[a-z0-9_-]+\]|\(\s*\))$",
     flags=re.IGNORECASE,
@@ -642,7 +656,7 @@ def enrich_session_for_detail(
             )
 
         if message.formatted_content and not raw_result:  # would edit the output
-            message.formatted_content = _clean_transcript_noise(message.formatted_content)
+            message.formatted_content = _clean_rendered_noise(message.formatted_content)
         if context:
             message.formatted_content += format_session_event("Attached context", context)
 

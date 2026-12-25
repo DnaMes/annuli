@@ -13,7 +13,6 @@ from pathlib import Path
 from typing import Any, Optional
 from urllib.parse import urlencode, urlparse
 
-import nh3
 from flask import Blueprint, Response, g, has_request_context, jsonify, redirect, request
 
 from annuli.interfaces import web as _web
@@ -42,9 +41,6 @@ from ..web_data import (
     remember_deleted_session_id,
 )
 from ..web_formatting import (
-    SANITIZE_ATTRS,
-    SANITIZE_TAGS,
-    SANITIZE_URL_SCHEMES,
     format_message_content,
     format_tool_calls,
     group_sessions_for_list,
@@ -969,14 +965,7 @@ def session_detail(session_id):
         md_text = Path(path_value).read_text(encoding="utf-8")
         if _web.markdown:
             html_content = render_markdown(md_text)
-            html_content = nh3.clean(
-                html_content,
-                tags=SANITIZE_TAGS,
-                attributes=SANITIZE_ATTRS,
-                url_schemes=SANITIZE_URL_SCHEMES,
-                strip_comments=True,
-                link_rel=None,
-            )
+            html_content = sanitize_rendered_html(html_content)
         else:
             html_content = html.escape(md_text).replace("\n", "<br>")
 
