@@ -1079,6 +1079,8 @@ def _print_import_report(report) -> None:
         f"ratings={report.memory_feedback_added} "
         f"evidence_links={report.evidence_links_added}"
     )
+    if report.memories_added:
+        print("              imported memories wait for review: annuli memory review")
     print(
         f"  health:     {report.health_added} added, {report.health_updated} updated, "
         f"{report.health_kept} kept"

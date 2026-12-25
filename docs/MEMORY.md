@@ -189,8 +189,21 @@ The five states — `observation`, `hypothesis`, `confirmed`, `rejected`,
 
 ## Review queue
 
-A memory written by an agent can arrive as `candidate`: stored, but outside recall
+A memory can arrive as `candidate`: stored, but outside recall and `annuli memory context`
 until a human accepts it.
+
+| Written by | Status |
+|---|---|
+| `annuli memory add`, MCP `memory_write` | `confirmed`: every agent recalls it at once |
+| `annuli bundle import` (merge and `--replace`) | `candidate`, unless this store already holds the same memory |
+| `record_claim()` | `candidate` |
+| `annuli memory import-claude` | `confirmed` for a recognised memory file, else `candidate` |
+
+`memory_write` confirms directly because agents that share one memory rely on it. It also
+means that an agent which follows instructions from a hostile web page or repository can
+write a memory that later agents read. The `author` is whatever the caller says it is. Look
+through `annuli memory list` from time to time, and connect the MCP server only to agents
+you let act on their own.
 
 ```bash
 annuli memory review                      # list what is waiting
