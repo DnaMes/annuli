@@ -17,7 +17,6 @@ import pytest
 
 from annuli.llm.base import LLMConfig, LLMProvider, LLMResponse
 from annuli.llm.gemini import GeminiProvider
-from annuli.llm.jev import JevProvider
 from annuli.llm.ollama import OllamaProvider
 from annuli.llm.openrouter import OpenRouterProvider
 
@@ -98,18 +97,6 @@ def test_providers_do_not_share_a_key_for_the_same_text(tmp_path):
     gemini = GeminiProvider(LLMConfig(provider="gemini", cache_dir=str(tmp_path)))
     ollama = OllamaProvider(LLMConfig(provider="ollama", cache_dir=str(tmp_path)))
     assert gemini._get_cache_key(PROMPT, SYSTEM) != ollama._get_cache_key(PROMPT, SYSTEM)
-
-
-def test_jev_includes_the_lane_list(tmp_path):
-    first = JevProvider(
-        LLMConfig(provider="jev", cache_dir=str(tmp_path), options={"lanes": ["local"]})
-    )
-    second = JevProvider(
-        LLMConfig(
-            provider="jev", cache_dir=str(tmp_path), options={"lanes": ["local", "fastcheap"]}
-        )
-    )
-    assert first._get_cache_key(PROMPT, SYSTEM) != second._get_cache_key(PROMPT, SYSTEM)
 
 
 def test_openrouter_uses_the_resolved_request_values(tmp_path):

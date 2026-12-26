@@ -323,7 +323,7 @@ def test_a_thinking_summary_stored_as_text_too_shows_once():
         ("openrouter", "OPENROUTER_API_KEY"),
         ("gemini", "GEMINI_API_KEY"),
         ("claude-cli", "CLI"),
-        ("jev", "--provider"),
+        ("openai-compatible", "ANNULI_LLM_BASE_URL"),
     ],
 )
 def test_an_unavailable_provider_names_its_own_fix(provider, names):

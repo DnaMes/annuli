@@ -29,7 +29,7 @@ def _no_cloud_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("ANNULI_ALLOW_CLOUD", raising=False)
 
 
-@pytest.mark.parametrize("provider", ["gemini", "openrouter", "jev"])
+@pytest.mark.parametrize("provider", ["gemini", "openrouter"])
 def test_get_provider_cloud_without_optin_raises(provider: str) -> None:
     with pytest.raises(CloudOptInRequired) as exc_info:
         get_provider(provider)

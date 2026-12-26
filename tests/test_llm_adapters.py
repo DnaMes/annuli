@@ -190,7 +190,7 @@ def test_missing_cli_is_unavailable_with_a_reason_and_never_a_fallback(
     assert exc_info.value.reason
     # Nothing ran: no CLI, and no API provider was constructed in its place.
     assert calls(tmp_path) == []
-    assert type(adapter).__name__ not in ("GeminiProvider", "OpenRouterProvider", "JevProvider")
+    assert type(adapter).__name__ not in ("GeminiProvider", "OpenRouterProvider")
 
 
 def test_version_and_capabilities_come_from_the_installed_cli(
@@ -486,7 +486,6 @@ def test_a_missing_cli_never_becomes_an_api_provider(
 
     monkeypatch.setattr(factory, "GeminiProvider", _boom)
     monkeypatch.setattr(factory, "OpenRouterProvider", _boom)
-    monkeypatch.setattr(factory, "JevProvider", _boom)
     adapter = _adapter("codex-cli")
     assert adapter.is_available() is False
     with pytest.raises(AdapterUnavailable):

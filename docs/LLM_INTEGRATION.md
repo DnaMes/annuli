@@ -450,18 +450,17 @@ Create `~/.annuli/config.json`:
 ## Timeouts
 
 `LLMConfig` defaults to 60 s per call. The hosted providers wait longer
-because they need it: **jev** walks a delegate lane chain (default **180 s**),
-**openrouter** talks to a free-tier endpoint (default **90 s**) and
+because they need it: **openrouter** talks to a free-tier endpoint (default **90 s**) and
 **openai-compatible** points at an arbitrary server (default **90 s**).
 
-`ANNULI_LLM_TIMEOUT` (integer seconds) overrides those three hosted defaults
+`ANNULI_LLM_TIMEOUT` (integer seconds) overrides those two hosted defaults
 only; `gemini` and `ollama` keep their defaults so a global variable never
 changes a local setup. An explicit `timeout=` argument passed to `get_provider()` wins
 over the env var. An unparsable value (empty, `0`, negative, `soon`) is ignored
 with a warning on stderr and the provider default applies.
 
 ```bash
-ANNULI_LLM_TIMEOUT=240 annuli summarize --provider jev --allow-cloud --dry-run
+ANNULI_LLM_TIMEOUT=240 annuli summarize --provider openrouter --allow-cloud --dry-run
 ```
 
 ## Output Locations
@@ -524,36 +523,6 @@ local and offline.
 - Cache is enabled by default
 - Limit sessions with `--limit` flag
 
-## Jev provider
-
-The **jev** provider sends prompts to the ai-stack **delegate** broker using only
-text-only lanes (`local`, `fastcheap`). Agentic lanes (`auto`, `bulk`, `explore`, …)
-are never used, because session transcripts are untrusted input.
-
-### Requirements
-
-- `delegate` on `PATH` (ai-stack harness)
-- For transcript-bearing commands (`annuli summarize`, `annuli knowledge`, …), pass
-  `--allow-cloud` (jev is classified as cloud for locality policy)
-- Optional: `ANNULI_JEV_LANES` — comma-separated lane order (default `local,fastcheap`)
-
-### Example
-
-```bash
-annuli summarize --provider jev --allow-cloud --dry-run
-annuli analyze --provider jev --allow-cloud --limit 5
-```
-
-System prompts are prefixed to stdin (`system`, blank line, user prompt). The broker
-timeout follows `DELEGATE_TIMEOUT_SECONDS` (default 300s) inside `delegate`; Annuli’s
-timeout wraps each lane attempt — **180 s by default**, overridable with
-`ANNULI_LLM_TIMEOUT` (see [Timeouts](#timeouts)).
-
-`max_tokens` and `temperature` are **ignored** by this provider — the broker decides
-the limits per lane, so Annuli passes neither through. `LLMResponse.model` is
-`jev/<lane>` for the lane that actually answered, and `get_model_info()["model"]`
-is the configured lane list (`ANNULI_JEV_LANES`).
-
 ## Caching and the request identity
 
 Provider caches are keyed by `LLMProvider.cache_identity()`: a canonical dict with
@@ -561,7 +530,7 @@ the provider class, the effective model, the task, the prompt version, the cache
 scope (the source revision or coverage the request was built from), the sampling
 parameters (temperature, max tokens, `num_ctx`, provider options, base URL) and
 SHA-256 fingerprints of the prompt and system prompt. `OpenRouter` adds the values
-it resolves per call, `jev` adds its lane list. Bumping `CACHE_KEY_VERSION`
+it resolves per call. Bumping `CACHE_KEY_VERSION`
 invalidates every entry at once.
 
 Every entry records that identity under `request`, so an old artifact stays
@@ -683,7 +652,7 @@ not as failure).
   — so two adapters can never answer for each other.
 - **`antigravity-cli` in the CLI `--provider` choice lists**: `annuli
   analyze|knowledge|summarize|format --provider` enumerate `claude-cli`,
-  `codex-cli`, `gemini`, `gemini-cli`, `jev`, `ollama`, `openai-compatible` and
+  `codex-cli`, `gemini`, `gemini-cli`, `ollama`, `openai-compatible` and
   `openrouter`, but not `antigravity-cli`; that one stays reachable through
   `get_provider()` and `ANNULI_LLM_PROVIDER` (e.g. `annuli improve`).
 

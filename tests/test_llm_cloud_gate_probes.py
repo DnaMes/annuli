@@ -3,7 +3,7 @@
 1. A remote ``OLLAMA_HOST`` makes the library title path a cloud send: it must
    refuse (0 ``chat()`` calls) without opt-in and proceed with opt-in. Loopback
    Ollama titles keep working without opt-in.
-2. Directly constructed Gemini/OpenRouter/Jev providers must refuse at the
+2. Directly constructed Gemini/OpenRouter providers must refuse at the
    transport boundary just like factory-built ones; ``generate_batch`` goes
    through the same gate.
 3. The gemini-cli title path refuses before any subprocess runs.
@@ -12,7 +12,6 @@
 from __future__ import annotations
 
 import json
-import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -24,7 +23,6 @@ from annuli.core.models import Role, Tool, UnifiedMessage, UnifiedSession
 from annuli.llm import CloudOptInRequired, LLMConfig
 from annuli.llm.factory import get_provider
 from annuli.llm.gemini import GeminiProvider
-from annuli.llm.jev import JevProvider
 from annuli.llm.openrouter import OpenRouterProvider
 from annuli.titles.generator import TitleGenerator, TitleStrategy
 
@@ -33,7 +31,6 @@ from annuli.titles.generator import TitleGenerator, TitleStrategy
 def _clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("ANNULI_ALLOW_CLOUD", raising=False)
     monkeypatch.delenv("OLLAMA_HOST", raising=False)
-    monkeypatch.delenv("ANNULI_JEV_LANES", raising=False)
 
 
 def _session(project_path: str = "/work/repo") -> UnifiedSession:
@@ -252,41 +249,7 @@ def test_openrouter_direct_with_allow_cloud_works(monkeypatch: pytest.MonkeyPatc
     assert len(calls) == 1
 
 
-def test_jev_direct_without_optin_never_calls_subprocess(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ANNULI_JEV_LANES", "local")
-    runs: List[Any] = []
-    monkeypatch.setattr(
-        "annuli.llm.jev.subprocess.run",
-        lambda *a, **k: runs.append(a) or subprocess.CompletedProcess(a[0], 0, stdout="ok"),
-    )
-    provider = JevProvider(LLMConfig(provider="jev", model="local", cache_enabled=False))
-
-    with pytest.raises(CloudOptInRequired):
-        provider.generate("synthetic transcript")
-
-    assert runs == []
-
-
-def test_jev_direct_with_allow_cloud_works(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ANNULI_JEV_LANES", "local")
-    runs: List[Any] = []
-
-    def fake_run(cmd: Any, **kwargs: Any) -> subprocess.CompletedProcess:
-        runs.append(cmd)
-        return subprocess.CompletedProcess(cmd, 0, stdout="ok\n", stderr="")
-
-    monkeypatch.setattr("annuli.llm.jev.subprocess.run", fake_run)
-    provider = JevProvider(
-        LLMConfig(provider="jev", model="local", cache_enabled=False), allow_cloud=True
-    )
-
-    response = provider.generate("synthetic transcript")
-
-    assert response.content == "ok"
-    assert runs == [["delegate", "--type", "local"]]
-
-
-@pytest.mark.parametrize("name", ["gemini", "openrouter", "jev"])
+@pytest.mark.parametrize("name", ["gemini", "openrouter"])
 def test_generate_batch_is_gated_through_generate(name: str) -> None:
     provider = get_provider(name, allow_cloud=True)
     # Rebuild without opt-in: batch must hit the same transport gate as generate.

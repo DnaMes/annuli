@@ -29,7 +29,7 @@ def _args(tmp_path: Path, **overrides) -> Namespace:
 
 
 @pytest.mark.parametrize("command", ["cmd_analyze", "cmd_knowledge", "cmd_format"])
-@pytest.mark.parametrize("provider", ["openrouter", "jev", "gemini"])
+@pytest.mark.parametrize("provider", ["openrouter", "gemini"])
 def test_cloud_optin_provider_without_allow_cloud_exits_2(
     command: str, provider: str, tmp_path: Path, capsys
 ) -> None:

@@ -24,7 +24,6 @@ from .adapters import (
 from .base import LLMConfig, LLMProvider
 from .gate import CloudOptInRequired, ensure_cloud_allowed
 from .gemini import GeminiProvider
-from .jev import JevProvider
 from .ollama import OllamaProvider
 from .openai_compat import OpenAICompatProvider
 from .openrouter import OpenRouterProvider
@@ -57,7 +56,7 @@ def unavailable_hint(provider: str) -> str:
 def _resolve_timeout(provider: str, kwargs: dict) -> dict:
     """Apply ``ANNULI_LLM_TIMEOUT`` and the hosted defaults to ``kwargs``.
 
-    Only ``openrouter`` and ``jev`` are affected — local providers keep
+    Only ``openrouter`` and ``openai-compatible`` are affected — local providers keep
     ``LLMConfig.timeout``. An explicit ``timeout`` argument wins over the env
     var, and an unparsable value falls back to the provider default with a
     warning on stderr instead of failing the call.
@@ -181,15 +180,6 @@ def get_provider(
             **config_kwargs,
         )
         return OpenAICompatProvider(config, allow_cloud=allow_cloud)
-
-    elif request.provider == "jev":
-        config = LLMConfig(
-            provider="jev",
-            model=request.model,
-            timeout=request.timeout,
-            **config_kwargs,
-        )
-        return JevProvider(config, allow_cloud=allow_cloud)
 
     # Selection and construction read the same table; reaching this line means
     # they disagree, which is a bug rather than an unknown name.

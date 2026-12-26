@@ -31,7 +31,6 @@ PROVIDER_CHOICES = (
     "codex-cli",
     "gemini",
     "gemini-cli",
-    "jev",
     "ollama",
     "openai-compatible",
     "openrouter",

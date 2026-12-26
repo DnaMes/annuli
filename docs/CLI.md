@@ -1076,13 +1076,13 @@ Generate AI-powered statistics and insights.
 Writes: `stats/stats.json` in the output directory. Calls a provider unless `--no-llm` is given. The default provider is gemini, a cloud provider, so it needs `--allow-cloud` or `ANNULI_ALLOW_CLOUD=1` (otherwise exit 2, nothing sent).
 
 ```text
-usage: annuli analyze [-h] [--provider {gemini,jev,ollama,openrouter}]
+usage: annuli analyze [-h] [--provider {gemini,ollama,openrouter}]
                     [--model MODEL] [--allow-cloud] [--no-llm]
                     [--output OUTPUT] [--include-automated]
 
 options:
   -h, --help            show this help message and exit
-  --provider {gemini,jev,ollama,openrouter}
+  --provider {gemini,ollama,openrouter}
                         LLM provider to use (default: gemini)
   --model MODEL         Model name (default depends on --provider)
   --allow-cloud         Allow cloud providers to receive session text (or set
@@ -1103,13 +1103,13 @@ Extract knowledge entries from sessions with an LLM.
 Writes: `knowledge/knowledge_base.json` in the output directory. Calls a provider only when `--provider` is given. There is no default provider: a bare `annuli knowledge` exits 2 and sends nothing.
 
 ```text
-usage: annuli knowledge [-h] [--provider {gemini,jev,ollama,openrouter}]
+usage: annuli knowledge [-h] [--provider {gemini,ollama,openrouter}]
                       [--model MODEL] [--allow-cloud] [--limit LIMIT]
                       [--tool TOOL] [--output OUTPUT] [--include-automated]
 
 options:
   -h, --help            show this help message and exit
-  --provider {gemini,jev,ollama,openrouter}
+  --provider {gemini,ollama,openrouter}
                         LLM provider (required; no default — bare annuli
                         knowledge sends nothing). Use ollama for local, or a
                         cloud provider with --allow-cloud
@@ -1165,7 +1165,7 @@ Writes: summaries for the selected sessions. Calls a provider: ollama by default
 ```text
 usage: annuli summarize [-h] [--session SESSION] [--project PROJECT]
                       [--tool TOOL] [--since SINCE]
-                      [--provider {gemini,jev,ollama,openrouter}]
+                      [--provider {gemini,ollama,openrouter}]
                       [--model MODEL] [--allow-cloud] [--dry-run] [--force]
                       [--max-sessions MAX_SESSIONS]
                       [--max-input-tokens MAX_INPUT_TOKENS]
@@ -1180,7 +1180,7 @@ options:
   --tool TOOL           Only sessions from this tool
   --since SINCE         Only sessions active since this duration (default 30d
                         when --session is omitted)
-  --provider {gemini,jev,ollama,openrouter}
+  --provider {gemini,ollama,openrouter}
                         LLM provider (default: ollama, local)
   --model MODEL         Model name (default depends on --provider)
   --allow-cloud         Allow cloud providers to receive transcript text (or
@@ -1202,7 +1202,7 @@ options:
                         hidden by default
 ```
 
-Note: Default provider is `ollama` (local). `gemini`, `openrouter` and `jev` need `--allow-cloud` or `ANNULI_ALLOW_CLOUD=1`. `--dry-run` estimates tokens and calls without contacting a provider.
+Note: Default provider is `ollama` (local). `gemini` and `openrouter` need `--allow-cloud` or `ANNULI_ALLOW_CLOUD=1`. `--dry-run` estimates tokens and calls without contacting a provider.
 
 ## library
 
@@ -1247,14 +1247,14 @@ Format sessions with AI-generated summaries and tags.
 Writes: formatted files under `formatted/` in the output directory. Calls a provider: gemini by default, a cloud provider, so it needs `--allow-cloud` or `ANNULI_ALLOW_CLOUD=1` (otherwise exit 2, nothing sent).
 
 ```text
-usage: annuli format [-h] [--provider {gemini,jev,ollama,openrouter}]
+usage: annuli format [-h] [--provider {gemini,ollama,openrouter}]
                    [--model MODEL] [--allow-cloud] [--session-id SESSION_ID]
                    [--include-automated] [--tool TOOL] [--limit LIMIT]
                    [--output-dir OUTPUT_DIR]
 
 options:
   -h, --help            show this help message and exit
-  --provider {gemini,jev,ollama,openrouter}
+  --provider {gemini,ollama,openrouter}
                         LLM provider to use (default: gemini)
   --model MODEL         Model name (default depends on --provider)
   --allow-cloud         Allow cloud providers to receive session text (or set
@@ -1511,7 +1511,7 @@ The CLI returns three codes:
   id, an unavailable provider, or a failed write.
 - `2`: a non-local provider was chosen without opt-in. `_cloud_optin_error` in
   `annuli_cli.py` (via `require_cloud_opt_in` in `annuli/services/summarize_cli.py`; `improve` and `generate-titles` call `require_cloud_opt_in` directly)
-  returns `2` for `gemini`, `gemini-cli`, `openrouter`, `jev`, or an off-host `ollama`
+  returns `2` for `gemini`, `gemini-cli`, `openrouter`, or an off-host `ollama`
   without `--allow-cloud` or `ANNULI_ALLOW_CLOUD=1`; nothing is sent and nothing
   is written. `annuli-session switch` and `annuli-session continue` also exit with
   `2` when the target tool is `gemini` or `codex` without the opt-in.

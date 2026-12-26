@@ -18,7 +18,6 @@ import os
 from dataclasses import dataclass
 from typing import Callable, Dict, Optional, Type
 
-from ..jev import DEFAULT_MODEL_LABEL
 from ..openrouter import DEFAULT_MODEL as OPENROUTER_DEFAULT_MODEL
 from .antigravity import AntigravityCliAdapter
 from .claude import ClaudeCliAdapter
@@ -39,9 +38,9 @@ from .errors import (
 from .gemini import GeminiCliAdapter
 from .native_cli import NativeCliAdapter
 
-# Hosted providers get more than the LLMConfig default: a delegate hop chain and
-# a free-tier OpenRouter model both routinely exceed 60 s.
-HOSTED_DEFAULT_TIMEOUTS = {"openrouter": 90, "jev": 180, "openai-compatible": 90}
+# Hosted providers get more than the LLMConfig default: a free-tier OpenRouter
+# model routinely exceeds 60 s.
+HOSTED_DEFAULT_TIMEOUTS = {"openrouter": 90, "openai-compatible": 90}
 
 
 def _constant(value: str) -> Callable[[], str]:
@@ -95,12 +94,6 @@ PROVIDERS: Dict[str, ProviderSpec] = {
             AuthMode.NONE,
             _openai_compat_default_model,
             timeout=HOSTED_DEFAULT_TIMEOUTS["openai-compatible"],
-        ),
-        ProviderSpec(
-            "jev",
-            AuthMode.NONE,
-            _constant(DEFAULT_MODEL_LABEL),
-            timeout=HOSTED_DEFAULT_TIMEOUTS["jev"],
         ),
         ProviderSpec(
             "claude-cli",

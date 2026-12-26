@@ -157,7 +157,7 @@ class LLMProvider(ABC):
         }
 
     def _cache_identity_extras(self) -> Dict[str, Any]:
-        """Provider-specific key material (e.g. the delegate lane list of ``jev``)."""
+        """Provider-specific key material."""
         return {}
 
     def _get_cache_key(self, prompt: str, system_prompt: Optional[str] = None) -> str:

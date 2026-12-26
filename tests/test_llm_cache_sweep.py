@@ -18,7 +18,6 @@ import pytest
 from annuli.llm.base import LLMConfig
 from annuli.llm.cache_io import sweep_temp_files
 from annuli.llm.gemini import GeminiProvider
-from annuli.llm.jev import JevProvider
 from annuli.llm.ollama import OllamaProvider
 from annuli.llm.openrouter import OpenRouterProvider
 
@@ -109,12 +108,11 @@ def test_sweep_honours_its_age_bound(cache_dir: Path):
     [
         lambda cache_dir: GeminiProvider(LLMConfig(provider="gemini", cache_dir=str(cache_dir))),
         lambda cache_dir: OllamaProvider(LLMConfig(provider="ollama", cache_dir=str(cache_dir))),
-        lambda cache_dir: JevProvider(LLMConfig(provider="jev", cache_dir=str(cache_dir))),
         lambda cache_dir: OpenRouterProvider(
             LLMConfig(provider="openrouter", cache_dir=str(cache_dir))
         ),
     ],
-    ids=["gemini", "ollama", "jev", "openrouter"],
+    ids=["gemini", "ollama", "openrouter"],
 )
 def test_a_provider_sweeps_its_cache_directory_when_it_opens_it(cache_dir, factory):
     stranded = _stranded(cache_dir)

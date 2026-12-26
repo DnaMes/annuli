@@ -938,7 +938,7 @@ def cmd_mv(args):
 def _cloud_optin_error(args) -> int | None:
     """Exit code 2 when a cloud provider is chosen without opt-in, else None.
 
-    Every non-local provider (gemini, openrouter, jev, off-host ollama) needs
+    Every non-local provider (gemini, openrouter, off-host ollama) needs
     ``--allow-cloud`` or ``ANNULI_ALLOW_CLOUD=1``.
     """
     from annuli.services.summarize_cli import require_cloud_opt_in

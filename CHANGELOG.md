@@ -13,6 +13,8 @@ The version is the single source of truth in `annuli/__init__.py`.
 
 - Copilot CLI: the thinking of a turn that was stopped before its answer is imported instead of
   dropped. Copilot CLI sessions are read again once.
+- The `jev` provider is gone. It started the maintainer's own `delegate` command, which no longer exists,
+  so it could never answer. Use `--provider openai-compatible` for your own gateway.
 
 ## [2.7.0] - 2026-12-25
 

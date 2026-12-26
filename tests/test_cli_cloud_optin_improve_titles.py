@@ -156,7 +156,7 @@ def test_improve_cloud_with_env_optin_runs(tmp_path, monkeypatch):
         "annuli.services.improve.run_improve", lambda *a, **k: calls.append(a) or []
     )
 
-    rc = annuli_cli.cmd_improve(_improve_args(tmp_path, provider="jev"))
+    rc = annuli_cli.cmd_improve(_improve_args(tmp_path, provider="openrouter"))
 
     assert rc in (0, None)
     assert len(calls) == 1
