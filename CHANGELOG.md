@@ -5,6 +5,8 @@ The version is the single source of truth in `annuli/__init__.py`.
 
 ## [Unreleased]
 
+## [2.8.0] - 2026-12-28
+
 ### Added
 
 - `/board` Focus Board and per-session triage (`active`, `waiting`, `snoozed`, `done`) stored in
