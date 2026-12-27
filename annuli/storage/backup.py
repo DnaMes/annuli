@@ -398,7 +398,7 @@ def _member_problems(archive: zipfile.ZipFile, member: Member) -> List[str]:
     if info.file_size != member.size:
         problems.append(f"{member.name} is {info.file_size} bytes, the manifest says {member.size}")
     with archive.open(member.name) as handle:
-        digest = _sha256_stream(handle)
+        digest = _sha256_stream(handle)  # type: ignore[arg-type]
     if digest != member.sha256:
         problems.append(f"{member.name} has sha256 {digest}, the manifest says {member.sha256}")
     return problems

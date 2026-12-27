@@ -40,6 +40,7 @@ import sys
 import time
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 # Add local package to path if running from source
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -415,7 +416,7 @@ def _print_skip_summary(extractors) -> None:
         if not n:
             continue
         if reason == "too_few_user_prompts":
-            line = short_session_line(n, min_prompts)
+            line = short_session_line(n, int(min_prompts or 0))
         elif reason == "too_little_content":
             line = f"Skipped {n} sessions with too little content"
         else:
@@ -3813,7 +3814,7 @@ Examples:
         help="Output directory (default: ~/.lore/formatted)",
     )
 
-    worker_output_dir_kw = dict(
+    worker_output_dir_kw: dict[str, Any] = dict(
         default=argparse.SUPPRESS,
         help="Output directory (default: ~/.annuli or global --output-dir)",
     )

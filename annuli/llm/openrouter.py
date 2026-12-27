@@ -306,10 +306,10 @@ class OpenRouterProvider(LLMProvider):
     def _get_cache_key(
         self,
         prompt: str,
-        system_prompt: Optional[str],
-        max_tokens: int,
-        temperature: float,
-        base_url: str,
+        system_prompt: Optional[str] = None,
+        max_tokens: Optional[int] = None,
+        temperature: Optional[float] = None,
+        base_url: Optional[str] = None,
     ) -> str:
         """Base identity plus the *effective* request values chosen at call time.
 
@@ -317,8 +317,11 @@ class OpenRouterProvider(LLMProvider):
         proxy overrides), so the key has to use those resolved values rather than
         the configured ones (#186).
         """
+        eff_max_tokens = self.config.max_tokens if max_tokens is None else max_tokens
+        eff_temperature = self.config.temperature if temperature is None else temperature
+        eff_base_url = resolve_openrouter_base_url(self.config) if base_url is None else base_url
         payload = self._resolved_cache_identity(
-            prompt, system_prompt, max_tokens, temperature, base_url
+            prompt, system_prompt, eff_max_tokens, eff_temperature, eff_base_url
         )
         return hashlib.sha256(
             json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")

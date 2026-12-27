@@ -207,7 +207,7 @@ class PartDict(TypedDict, total=False):
     synthetic: bool
 
 
-def _pop_synthetic(role: Any, parts: List[Dict]) -> str:
+def _pop_synthetic(role: Any, parts: List[Any]) -> str:
     """Take the text OpenCode wrote into a user message itself out of ``parts``.
 
     Stored roles are only "user" and "assistant" (``MessageV2.Info``). What the harness adds
@@ -976,7 +976,7 @@ class OpenCodeExtractor(BaseExtractor):
             part_files = list(parts_dir.glob("prt_*.json"))
             self.stats.parts_found += len(part_files)
 
-            parts = []
+            parts: List[Any] = []
             for part_file in part_files:
                 try:
                     part_data = self._safe_load_json(part_file)

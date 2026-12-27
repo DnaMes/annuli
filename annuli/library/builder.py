@@ -768,14 +768,14 @@ def build_library(
         prev = old_sessions.get(sid) or {}
         rel = prev.get("path")
         if rel and (library_dir / f"{rel}.md").is_file():
-            ent = full_entries_map.get(sid)
-            if ent is not None:
-                full_entries_map[sid] = replace(ent, published=True)
+            carried_ent = full_entries_map.get(sid)
+            if carried_ent is not None:
+                full_entries_map[sid] = replace(carried_ent, published=True)
 
     for sid in published_ids:
-        ent = entries_map.get(sid)
-        if ent is not None:
-            full_entries_map[sid] = ent
+        new_ent = entries_map.get(sid)
+        if new_ent is not None:
+            full_entries_map[sid] = new_ent
 
     entries = [full_entries_map[sid] for sid in published_ids if sid in full_entries_map]
 
@@ -784,10 +784,10 @@ def build_library(
         affected_days = {e.day for e in entries}
     else:
         for sid in to_write | removed_ids:
-            ent = full_entries_map.get(sid)
-            if ent:
-                affected_projects.add(ent.project_slug)
-                affected_days.add(ent.day)
+            affected_ent = full_entries_map.get(sid)
+            if affected_ent:
+                affected_projects.add(affected_ent.project_slug)
+                affected_days.add(affected_ent.day)
 
     projects_index: Dict[str, List[_SessionEntry]] = {}
     for ent in entries:
