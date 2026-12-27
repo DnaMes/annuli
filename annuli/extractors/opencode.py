@@ -911,7 +911,7 @@ class OpenCodeExtractor(BaseExtractor):
 
     def _load_messages(self, session_id: str) -> List[UnifiedMessage]:
         """Load all messages for a session."""
-        messages = []
+        messages: List[UnifiedMessage] = []
         message_dir = self.message_path / session_id
 
         if not message_dir.exists():
@@ -943,9 +943,9 @@ class OpenCodeExtractor(BaseExtractor):
 
         for message_data in loaded_message_data:
             try:
-                context = _pop_synthetic(
-                    message_data.get("role"), parts_by_message.get(message_data.get("id"), [])
-                )
+                msg_id = message_data.get("id")
+                msg_parts = parts_by_message.get(msg_id, []) if isinstance(msg_id, str) else []
+                context = _pop_synthetic(message_data.get("role"), msg_parts)
                 message = self._parse_message(message_data, parts_by_message)
                 if message:
                     messages.extend(_with_context(message, context))

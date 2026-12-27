@@ -457,7 +457,7 @@ Conversation:
         return None
 
     def _cache_title(self, session_id: str, title: str, record: Optional[dict] = None):
-        entry = {
+        entry: dict[str, Any] = {
             "title": title,
             "timestamp": datetime.now().isoformat(),
         }

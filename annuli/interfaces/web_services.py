@@ -488,7 +488,9 @@ def annotate_turns(pairs: List[Dict[str, Any]]) -> None:
         first = pair["user"] or (pair["responses"][0] if pair["responses"] else None)
         stamp = getattr(first, "timestamp", None)
         day = stamp.date() if stamp else None
-        pair["day_label"] = stamp.strftime("%A, %Y-%m-%d") if day and day != previous_day else ""
+        pair["day_label"] = (
+            stamp.strftime("%A, %Y-%m-%d") if stamp and day and day != previous_day else ""
+        )
         if day:
             previous_day = day
         tokens_in = tokens_out = 0
@@ -553,7 +555,7 @@ def enrich_session_for_detail(
     visible_count = 0
     prompt_count = 0
     pairs = []
-    current_pair = None
+    current_pair: Optional[dict[str, Any]] = None
     result_tool = None  # tool of the latest calls, when they all used the same one
     first_wrapped = None  # (record, human words) of a first prompt that had a wrapper
 
@@ -644,7 +646,7 @@ def enrich_session_for_detail(
             # Never Markdown: a file or command output must show exactly as written.
             message.formatted_content = sanitize_rendered_html(
                 format_tool_result(
-                    strip_ansi(tool_result_text(message)),
+                    strip_ansi(tool_result_text(message) or ""),
                     status=getattr(message, "status", None),
                     tool_name=result_tool,
                     infer_from_text=False,
@@ -789,7 +791,7 @@ def build_thread_detail_payload(
             {"tool": tool, "count": len(sessions), "sessions": sessions[:5]}
             for tool, sessions in grouped.items()
         ],
-        key=lambda item: item["tool"] or "",
+        key=lambda item: str(item["tool"] or ""),
     )
 
     tool_filters = sorted({str(s.get("tool")) for s in thread_sessions if s.get("tool")})

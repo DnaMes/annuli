@@ -43,7 +43,7 @@ def v2_db_path(output_dir: Path) -> Path:
 
 def _session_metadata_json(session: UnifiedSession) -> Optional[str]:
     """Serialise the loose extras that don't get their own column."""
-    extras = {}
+    extras: dict[str, Any] = {}
     if session.summary:
         extras["summary"] = session.summary
     if session.todos:

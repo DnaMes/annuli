@@ -16,7 +16,7 @@ import sqlite3
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from ..extractors.claude import ClaudeCodeExtractor
 from ..storage.memory import add_memory
@@ -221,10 +221,10 @@ def import_claude_memory(output_dir: Path, root: Path, *, apply: bool = False) -
         if prev is not None and prev[1] == item.sha256:
             report.already += 1
             continue
-        key = memory_key(item.title, item.body)
+        content_key = memory_key(item.title, item.body)
         # A changed, already-imported file must still supersede its old import (and refresh
         # the sha), even when its content now matches another memory.
-        if prev is None and known_content[key] > 0:
+        if prev is None and known_content[content_key] > 0:
             report.duplicates += 1
             continue
         if apply:
@@ -240,7 +240,7 @@ def import_claude_memory(output_dir: Path, root: Path, *, apply: bool = False) -
             previous = active.get(prev[0]) if prev else None
             if previous is not None and previous.scope_project == item.scope_project:
                 known_content[memory_key(previous.title, previous.body)] -= 1
-            known_content[key] += 1
+            known_content[content_key] += 1
     return report
 
 
@@ -251,7 +251,7 @@ def _write(
     report: ImportReport,
 ) -> bool:
     """Write one item; on a changed file, supersede the previous import when allowed."""
-    kwargs = dict(
+    kwargs: dict[str, Any] = dict(
         kind=item.kind,
         title=item.title,
         body=item.body,

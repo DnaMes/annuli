@@ -441,7 +441,7 @@ def _stage_extract(
     label = f"{config.provider}/{config.model}"
     extractor = KnowledgeExtractor(provider, output_dir / "knowledge")
     report = run_extraction(output_dir, sessions, extractor, label)
-    counts = {
+    counts: Dict[str, Any] = {
         "extracted": report.extracted,
         "unchanged": report.unchanged,
         "skipped_no_messages": report.skipped_no_messages,
