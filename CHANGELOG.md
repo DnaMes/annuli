@@ -7,10 +7,17 @@ The version is the single source of truth in `annuli/__init__.py`.
 
 ### Added
 
+- `/board` Focus Board and per-session triage (`active`, `waiting`, `snoozed`, `done`) stored in
+  `session_triage` (migration 31), with `/api/board`, `/api/sessions/<id>/triage` and keyboard
+  shortcuts (`j`/`k`, `1`/`2`/`3`/`0`, `/`).
 - `/search` page with tool, project and date filters, highlighted snippets, semantic match badges and pagination; Ctrl+K opens it.
+- Calm slate/graphite dark theme palette (#228).
 
 ### Fixed
 
+- Availability-check failures no longer abort extraction, indexing or initial index creation (#227).
+- `get_current_project` sets a 5 s timeout on `git rev-parse`, and VS Code `workspace.json` parsing validates structure and encoding (#227).
+- Cleared all 83 `mypy` errors across `annuli/` and enforced `mypy` in the CI `lint` job (#227, #229, #230, #231).
 - Copilot CLI: the thinking of a turn that was stopped before its answer is imported instead of
   dropped. Copilot CLI sessions are read again once.
 - The `jev` provider is gone. It started the maintainer's own `delegate` command, which no longer exists,
@@ -320,6 +327,7 @@ First release under the name **Annuli** (formerly Lore). The `lore*` commands, `
 ## [2.4.0] - 2026-10-26
 
 ### Added
+
 - Semantic search over sessions via sqlite-vec (`semantic` extra), fused with keyword hits by reciprocal rank fusion behind a calibrated distance cutoff.
 - Exact-phrase queries, result snippets, and source tags on session and memory hits.
 - `lore summarize` writes AI session summaries for archived sessions, with `--dry-run` estimates and citation-checked output.
@@ -345,6 +353,7 @@ First release under the name **Annuli** (formerly Lore). The `lore*` commands, `
 - Web UI: peek preview pane, keyboard shortcuts with a help dialog, and in-session find across all pages with highlight and next/prev.
 
 ### Changed
+
 - **BREAKING:** `TRUSTED_PROXY` is boolean-valued: only `1`, `true`, `yes` or `on` (case-insensitive) enable proxy trust. The value `0` used to enable trust (any non-empty value did); it now disables it, as does `false`, `no`, `off` or any other value.
 - **BREAKING:** `lore analyze` and `lore format` need `--allow-cloud` or `LORE_ALLOW_CLOUD=1` by default, because their default provider, gemini, is a cloud provider. Without it they exit with code 2 and send nothing.
 - **BREAKING:** `lore knowledge` has no default provider; `--provider` is required, and a bare `lore knowledge` exits with code 2.
@@ -364,6 +373,7 @@ First release under the name **Annuli** (formerly Lore). The `lore*` commands, `
 - Packaging: the license is declared as SPDX `MIT` (needs setuptools>=77, PEP 639); the sdist excludes maintainer files (handover notes, session management logs, maintenance-night documents, triage and research docs, and scratch directories); the `[dev]` extra includes pre-commit and bandit.
 
 ### Fixed
+
 - `lore` starts on Windows: the `pty` module is only loaded for `lore run`.
 - `lore` no longer crashes on consoles that cannot encode the status symbols: stdout and stderr replace unencodable characters (for example on a cp1252 console).
 - `lore-web` starts in under a second on macOS instead of about 35 s (no reverse DNS lookup while binding; the first answer now takes 0.4-0.8 s).
@@ -393,12 +403,14 @@ First release under the name **Annuli** (formerly Lore). The `lore*` commands, `
 - The Gemini session handoff and `gemini-cli` titles no longer put session text into the process arguments: the handoff passes a path to the private context file, titles use standard input.
 
 ### Removed
+
 - Internal planning notes, research dumps, homelab leftovers and one-off maintainer scripts left the tree (`docs/archive`, `docs/research`, `docs/superpowers`, `SESSION-MANAGEMENT.md`, `tools/sync.py` and others); they stay reachable in Git history under the tag `archive/pre-cleanup-2026-10-26`. The recall and cutoff calibration scripts and their data moved to `tools/calibration/`.
 - **Warp extractor:** Lore no longer imports Warp chat history; sessions already ingested keep loading as a legacy tool.
 - Legacy `ai-history` compatibility: the `AI_HISTORY_*` env prefix, the `~/.ai-history` auto-migration, and the `X-AI-History-Revision` header are gone. Use `LORE_*` env names, `~/.lore`, and `X-Lore-Revision`.
 - Z.AI provider.
 
 ### Security
+
 - Requests whose `Host` header is not loopback, the bind host, a public origin, or listed in `LORE_ALLOWED_HOSTS` get a 400.
 - `Host` and `Origin` parsing accepts only ASCII digit ports in 1 to 65535; non-ASCII digits and out-of-range values (for example `0`, `65536` or a fullwidth `１２`) are rejected as not allowed (400 for Host, 403 for Origin) instead of returning a 500.
 - The cloud opt-in is enforced in the library, not only the CLI: `get_provider()` (`lore/llm/factory.py`), `run_improve` (`lore/services/improve.py`) and `TitleGenerator` (`lore/titles/generator.py`) raise `CloudOptInRequired` without `--allow-cloud` or `LORE_ALLOW_CLOUD=1`; `ollama` counts as local only on a loopback host. The title prompt's transcript excerpt is redacted with the same redactor as the other send paths.
@@ -416,7 +428,9 @@ First release under the name **Annuli** (formerly Lore). The `lore*` commands, `
 - An off-host `OLLAMA_HOST` is treated as cloud, and transcripts stay out of the disk LLM cache.
 
 ## [2.3.0] - 2026-05-18
+
 ### Changed
+
 - **Renamed the product from `ai-history` to `Lore`.** Lore is positioned as
   both a local-first archive of AI coding sessions and a shared cross-tool
   agent memory (accumulated knowledge + history).
@@ -429,12 +443,15 @@ First release under the name **Annuli** (formerly Lore). The `lore*` commands, `
   deliberately not renamed.
 
 ### Added
+
 - `memory_sources` provenance linking: a memory can be tied to the session
   it was derived from (`memory add --from-session`, MCP `source_session`,
   shown on the `/memory` page).
 
 ## [2.2.0] - 2026-05-18
+
 ### Added
+
 - Scoped MCP search: `search_history` gains a `scope` parameter
   (user_only / assistant_only / tool_results / all).
 - `ai-history export-html <session>` — standalone single-file HTML
@@ -443,12 +460,14 @@ First release under the name **Annuli** (formerly Lore). The `lore*` commands, `
 - Release checklist documented in CONTRIBUTING.
 
 ### Changed
+
 - New `lore/services/` layer holds shared index/extractor logic;
   the `mcp → web_data` layering inversion is removed.
 - `mcp.create_server()` decomposed from ~550 lines into focused
   `mcp_tools/` modules.
 
 ### Fixed
+
 - `supersede_memory` is now crash-safe (was non-atomic).
 - `unpack_vector` no longer crashes semantic recall on a malformed BLOB.
 - `export-html --output` no longer creates directories implicitly; the
@@ -456,10 +475,13 @@ First release under the name **Annuli** (formerly Lore). The `lore*` commands, `
 - Memory page search controls have accessible names (WCAG AA).
 
 ### Security
+
 - HTML export hardening; memory render-safety guardrail (no stored XSS).
 
 ## [2.1.0] - 2026-05-18
+
 ### Added
+
 - **v2 SQLite store** as the single source of truth (issue #44): sessions,
   messages and a unified FTS5 search index, with a staged migration runner.
   `load_index()` reads v2 with transparent JSON fallback.
@@ -475,21 +497,26 @@ First release under the name **Annuli** (formerly Lore). The `lore*` commands, `
 - Package versioning: `--version` CLI flag, version shown in the web UI.
 
 ### Changed
+
 - Search routes and MCP search now read the v2 store (#34), keeping search
   and the session list consistent.
 - CSP: `script-src` is nonce-only; `style-src` uses `'unsafe-inline'` so the
   Tailwind runtime works.
 
 ### Fixed
+
 - Concurrency: `busy_timeout` + idempotent migrations for the SQLite store.
 - WCAG AA: contrast, keyboard-operable theme picker, modal focus traps.
 - Security: owner-only data-file permissions, memory input caps, CSRF guards.
 
 ### Security
+
 - 80%+ test coverage gate; `pip-audit` and a security workflow in CI.
 
 ## [0.1.0] - 2026-05-13
+
 ### Added
+
 - Initial public release
 - Support for Claude Code, Cursor, VSCode Copilot, Gemini CLI, Warp, Codex, OpenCode extractors
 - Web UI for browsing and searching sessions
