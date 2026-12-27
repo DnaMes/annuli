@@ -1083,7 +1083,7 @@
         .view-mini-btn { border: 1px solid var(--border); background: var(--panel-strong); color: var(--muted); border-radius: 8px; padding: 3px 8px; font-size: 10px; cursor: pointer; }
         .view-mini-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
         body.session-view .app-main > .h-16 { height: 58px; background: color-mix(in srgb, var(--panel-strong) 88%, transparent); }
-        html.dark .view-menu-panel { background: #0c0c10; border-color: #34343c; }
+        html.dark .view-menu-panel { background: #181e1c; border-color: #29332f; }
         .search-modal { display: none; visibility: hidden; opacity: 0; pointer-events: none; transition: opacity 0.15s ease; }
         .search-modal.open { display: flex; visibility: visible; opacity: 1; pointer-events: auto; }
         .search-result-row[aria-selected="true"] { background: var(--primary-soft); outline: 1px solid color-mix(in srgb, var(--primary) 40%, transparent); }
@@ -1443,6 +1443,7 @@
             </a>
             <div class="flex-1 px-3 min-h-0 overflow-y-auto space-y-1 pb-4">
                 <a href="/" class="sidebar-link {{ 'active' if active=='dashboard' else '' }}">Dashboard</a>
+                <a href="/board" class="sidebar-link {{ 'active' if active=='board' else '' }}">Board</a>
                 <a href="/sessions" class="sidebar-link {{ 'active' if active=='sessions' else '' }}">Sessions</a>
                 <a href="/projects" class="sidebar-link {{ 'active' if active=='projects' else '' }}">Projects</a>
                 <a href="/memory" class="sidebar-link {{ 'active' if active=='memory' else '' }}">Memory</a>

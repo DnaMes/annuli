@@ -624,6 +624,22 @@ MIGRATIONS: List[Tuple[int, str, str]] = [
         # bump makes an older Annuli refuse a bundle or backup it would misread.
         "SELECT 1;",
     ),
+    (
+        31,
+        "user-editable session triage / focus board state",
+        # Loose session_id reference (no FK), like session_tags, so any indexed
+        # or live session can be triaged and its state survives rebuilds.
+        """
+        CREATE TABLE IF NOT EXISTS session_triage (
+            session_id   TEXT PRIMARY KEY,
+            status       TEXT NOT NULL,
+            note         TEXT,
+            snooze_until TEXT,
+            updated      TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_session_triage_status ON session_triage(status);
+        """,
+    ),
 ]
 
 

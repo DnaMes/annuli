@@ -89,11 +89,22 @@ from .tags import (
     list_all_tags,
     remove_session_tag,
 )
+from .triage import (
+    BOARD_BUCKETS,
+    TRIAGE_STATUSES,
+    all_triage_by_session,
+    clear_session_triage,
+    get_session_triage,
+    group_sessions_for_board,
+    set_session_triage,
+)
 from .writer import v2_db_path, write_sessions, write_sessions_safe
 
 __all__ = [
+    "BOARD_BUCKETS",
     "BOOKMARK_TAG",
     "MEMORY_KINDS",
+    "TRIAGE_STATUSES",
     "BackupError",
     "BackupManifest",
     "BackupResult",
@@ -108,7 +119,9 @@ __all__ = [
     "add_memory",
     "add_session_tag",
     "all_tags_by_session",
+    "all_triage_by_session",
     "apply_migrations",
+    "clear_session_triage",
     "create_backup",
     "create_portable_bundle",
     "current_version",
@@ -122,7 +135,9 @@ __all__ = [
     "get_memory",
     "get_session_knowledge",
     "get_session_tags",
+    "get_session_triage",
     "get_tags_for_sessions",
+    "group_sessions_for_board",
     "import_bundle",
     "initialise",
     "link_memory_to_session",
@@ -155,6 +170,7 @@ __all__ = [
     "search_sessions",
     "semantic_search_sessions",
     "set_memory_status",
+    "set_session_triage",
     "supersede_memory",
     "v2_db_path",
     "verify_bundle",

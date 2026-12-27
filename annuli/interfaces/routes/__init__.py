@@ -18,6 +18,7 @@ def register_blueprints(app: Flask) -> None:
     register them, so the submodules must load only once ``web`` asks for them.
     """
     from .api_v1 import bp as api_v1_bp
+    from .board import bp as board_bp
     from .help import bp as help_bp
     from .jobs import bp as jobs_bp
     from .memory import bp as memory_bp
@@ -28,6 +29,7 @@ def register_blueprints(app: Flask) -> None:
 
     for blueprint in (
         api_v1_bp,
+        board_bp,
         help_bp,
         jobs_bp,
         memory_bp,
