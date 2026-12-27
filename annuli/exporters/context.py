@@ -17,7 +17,7 @@ def format_context(sessions: List[UnifiedSession], max_messages: int = 15) -> st
     lines.append("\n---\n")
 
     # Get recent messages across all sessions
-    all_messages = []
+    all_messages: list[dict[str, object]] = []
     for session in sessions:
         for msg in session.messages:
             if msg.content and msg.content.strip():
@@ -36,7 +36,12 @@ def format_context(sessions: List[UnifiedSession], max_messages: int = 15) -> st
                 )
 
     # Sort by timestamp and take last N
-    all_messages.sort(key=lambda m: make_naive(m["timestamp"]) or datetime.min)
+    all_messages.sort(
+        key=lambda m: (
+            (make_naive(m["timestamp"]) if isinstance(m["timestamp"], datetime) else None)
+            or datetime.min
+        )
+    )
     recent = all_messages[-max_messages:]
 
     if not recent:
@@ -44,16 +49,17 @@ def format_context(sessions: List[UnifiedSession], max_messages: int = 15) -> st
 
     lines.append("## Recent conversation:\n")
 
-    for msg in recent:
-        role_icon = "👤" if msg["role"] == "user" else "🤖"
-        tool = msg["tool"].replace("Tool.", "").replace("_", "-").lower()
+    for entry in recent:
+        role = str(entry["role"])
+        role_icon = "👤" if role == "user" else "🤖"
+        tool = str(entry["tool"]).replace("Tool.", "").replace("_", "-").lower()
 
-        content = msg["content"]
+        content = str(entry["content"])
         # Truncate extremely long messages to save context window
         if len(content) > 2000:
             content = content[:2000] + "\n\n[... truncated ...]"
 
-        lines.append(f"\n### {role_icon} {msg['role'].title()} `[{tool}]`\n")
+        lines.append(f"\n### {role_icon} {role.title()} `[{tool}]`\n")
         lines.append(f"{content}\n")
 
     lines.append("\n---\n")

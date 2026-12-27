@@ -106,7 +106,7 @@ def _audit_index_sessions() -> dict:
     from .web import load_index  # late import: tests patch web.load_index
 
     idx = load_index()
-    by_tool = {}
+    by_tool: dict[str, dict] = {}
     sessions = idx.get("sessions", [])
     for session in sessions:
         tool = str(session.get("tool") or "unknown")
@@ -130,7 +130,7 @@ def _audit_index_sessions() -> dict:
 
 
 def _audit_live_sessions(provider: Optional[str] = None, should_stop=None) -> dict:
-    by_tool = {}
+    by_tool: dict[str, dict] = {}
     total = 0
     tool_name = normalize_tool_name(provider or "") if provider else ""
     if tool_name and not validate_tool_name(tool_name):

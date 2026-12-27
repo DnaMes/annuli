@@ -23,7 +23,7 @@ class LLMConfig:
     base_url: Optional[str] = None
     max_tokens: int = 4096
     temperature: float = 0.7
-    timeout: int = 60
+    timeout: float = 60
     cache_enabled: bool = True
     cache_dir: Optional[str] = None
     # OAuth2 credentials (alternative to api_key)

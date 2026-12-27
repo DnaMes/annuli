@@ -92,6 +92,60 @@ def test_build_skips_unavailable_extractor(tmp_path, patched_extractors):
     assert [s["id"] for s in payload["sessions"]] == ["a"]
 
 
+def test_availability_failure_does_not_abort_index_build(tmp_path, patched_extractors):
+    class BrokenAvailability(_StubExtractor):
+        def is_available(self):
+            raise OSError("source unavailable")
+
+    patched_extractors(
+        [
+            BrokenAvailability(Tool.CODEX, []),
+            _StubExtractor(Tool.CLAUDE_CODE, [_session("survivor")]),
+        ]
+    )
+
+    errors = extraction.build_search_index(tmp_path, tmp_path / "index.json")
+
+    payload = json.loads((tmp_path / "index.json").read_text())
+    assert [entry["id"] for entry in payload["sessions"]] == ["survivor"]
+    assert errors == [{"extractor": "codex", "error": "source unavailable"}]
+
+
+def test_availability_failure_does_not_abort_session_collection(patched_extractors):
+    class BrokenAvailability(_StubExtractor):
+        def is_available(self):
+            raise OSError("source unavailable")
+
+    patched_extractors(
+        [
+            BrokenAvailability(Tool.CODEX, []),
+            _StubExtractor(Tool.CLAUDE_CODE, [_session("survivor")]),
+        ]
+    )
+
+    sessions = extraction.collect_sessions(apply_titles=False)
+
+    assert [session.session_id for session in sessions] == ["survivor"]
+
+
+def test_availability_failure_does_not_abort_initial_index(tmp_path, patched_extractors):
+    class BrokenAvailability(_StubExtractor):
+        def is_available(self):
+            raise OSError("source unavailable")
+
+    patched_extractors(
+        [
+            BrokenAvailability(Tool.CODEX, []),
+            _StubExtractor(Tool.CLAUDE_CODE, [_session("survivor")]),
+        ]
+    )
+
+    extraction.build_index_if_missing(tmp_path, tmp_path / "index.json")
+
+    payload = json.loads((tmp_path / "index.json").read_text())
+    assert [entry["id"] for entry in payload["sessions"]] == ["survivor"]
+
+
 # ---------------------------------------------------------------------------
 # Error collection — a throwing extractor must not abort the build
 # ---------------------------------------------------------------------------

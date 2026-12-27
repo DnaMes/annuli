@@ -58,13 +58,13 @@ class VSCodeCopilotExtractor(BaseExtractor):
         workspace_json = workspace_dir / "workspace.json"
         if workspace_json.exists():
             try:
-                with open(workspace_json, "r") as f:
+                with open(workspace_json, "r", encoding="utf-8") as f:
                     data = json.load(f)
-                    folder = data.get("folder")
-                    if folder and folder.startswith("file://"):
+                    folder = data.get("folder") if isinstance(data, dict) else None
+                    if isinstance(folder, str) and folder.startswith("file://"):
                         return unquote(folder[7:])  # a file:// URI is percent-encoded
-            except Exception:
-                pass
+            except (OSError, json.JSONDecodeError, ValueError, TypeError):
+                return None
         return None
 
     def extract_sessions(self) -> Iterator[UnifiedSession]:

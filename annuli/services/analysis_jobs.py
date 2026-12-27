@@ -269,7 +269,10 @@ def create_job(
                 "VALUES (?, ?, 'pending', 0, NULL, NULL, ?)",
                 (job_key, chunk_key, now),
             )
-    return load_job(conn, job_key)
+    job = load_job(conn, job_key)
+    if job is None:
+        raise RuntimeError(f"Inserted analysis job {job_key} could not be reloaded")
+    return job
 
 
 def load_job(conn: sqlite3.Connection, job_id: str) -> Optional[AnalysisJob]:

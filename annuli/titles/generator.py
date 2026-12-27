@@ -15,16 +15,18 @@ yake: Any = None
 ollama: Any = None
 
 try:
-    import yake
+    import yake as _yake
 
+    yake = _yake
     YAKE_AVAILABLE = True
 except ImportError:
     yake = None
     YAKE_AVAILABLE = False
 
 try:
-    import ollama
+    import ollama as _ollama
 
+    ollama = _ollama
     OLLAMA_AVAILABLE = True
 except ImportError:
     ollama = None

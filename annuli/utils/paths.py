@@ -166,6 +166,7 @@ def get_current_project(cwd: Optional[Path] = None) -> str:
             text=True,
             check=False,
             cwd=cwd,
+            timeout=5,
         )
         if result.returncode == 0:
             return result.stdout.strip()

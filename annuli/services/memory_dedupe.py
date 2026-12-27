@@ -103,7 +103,7 @@ class DuplicateGroup:
 
 
 def _plan_duplicate_groups(output_dir: Path) -> list[DuplicateGroup]:
-    by_key: dict[tuple[str, str, str, str, str], list[MemoryEntry]] = {}
+    by_key: dict[tuple[str, str, str, str | None, str | None], list[MemoryEntry]] = {}
     for entry in confirmed_memories(output_dir):
         by_key.setdefault(dedupe_identity(entry), []).append(entry)
 

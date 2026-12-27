@@ -168,7 +168,7 @@ def serialize_live_session(
         "live": True,
     }
     if include_messages:
-        tool = payload["tool"] or ""
+        tool = str(payload["tool"] or "")
         payload["messages"] = [
             serialize_message_for_agent(message, index, tool)
             if for_agent

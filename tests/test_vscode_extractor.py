@@ -62,6 +62,22 @@ def test_no_chat_sessions_dir_yields_nothing(monkeypatch, tmp_path):
     assert list(VSCodeCopilotExtractor().extract_sessions()) == []
 
 
+def test_workspace_json_handles_malformed_folder_and_root(monkeypatch, tmp_path):
+    """Non-dict JSON and non-string folder values return None cleanly."""
+    ws_dir = tmp_path / ".config" / "Code" / "User" / "workspaceStorage" / "ws-bad"
+    ws_dir.mkdir(parents=True)
+    extractor = VSCodeCopilotExtractor()
+
+    (ws_dir / "workspace.json").write_text(json.dumps({"folder": 123}), encoding="utf-8")
+    assert extractor._get_workspace_project(ws_dir) is None
+
+    (ws_dir / "workspace.json").write_text(json.dumps(["not", "a", "dict"]), encoding="utf-8")
+    assert extractor._get_workspace_project(ws_dir) is None
+
+    (ws_dir / "workspace.json").write_text("{broken", encoding="utf-8")
+    assert extractor._get_workspace_project(ws_dir) is None
+
+
 # ---------------------------------------------------------------------------
 # Legacy .json format
 # ---------------------------------------------------------------------------

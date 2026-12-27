@@ -499,7 +499,8 @@ def _parse_crush_parts(
                 reasoning_parts.append(thinking)
         elif ptype == "tool_call":
             call_id = data.get("id")
-            name = data.get("name") if isinstance(data.get("name"), str) else "tool"
+            raw_name = data.get("name")
+            name = raw_name if isinstance(raw_name, str) else "tool"
             tool_input = data.get("input")
             if isinstance(tool_input, str):
                 try:

@@ -164,7 +164,7 @@ def render_session_html(session: UnifiedSession) -> str:
     meta_bits.append(f"<span>Messages: {html.escape(str(session.message_count))}</span>")
     title_source = getattr(session.title_source, "value", session.title_source)
     if title_source and title_source != "native":
-        meta_bits.append(f"<span>Title source: {html.escape(title_source)} (derived)</span>")
+        meta_bits.append(f"<span>Title source: {html.escape(str(title_source))} (derived)</span>")
     if session.git_branch:
         meta_bits.append(f"<span>Branch: {html.escape(session.git_branch)}</span>")
 

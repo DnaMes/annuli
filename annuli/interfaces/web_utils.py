@@ -246,10 +246,10 @@ def _split_host_checked(value: str) -> Optional[Tuple[str, Optional[int]]]:
             return raw[1:end].lower(), None
         if not rest.startswith(":"):
             return None
-        port = _parse_port(rest[1:])
-        if port is None:
+        ipv6_port = _parse_port(rest[1:])
+        if ipv6_port is None:
             return None
-        return raw[1:end].lower(), port
+        return raw[1:end].lower(), ipv6_port
     # hostname or IPv4, optional ``:port`` — parse the port ourselves so a
     # 4500-digit suffix cannot raise via ``urlparse(...).port``.
     host_part, sep, port_s = raw.rpartition(":")
