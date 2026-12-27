@@ -1,19 +1,19 @@
 
 {% extends "base.html" %}
 {% block content %}
-<section class="max-w-6xl mx-auto px-6 py-8">
+<section class="max-w-6xl mx-auto px-6 py-10">
     <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
         <div>
             <div class="text-[10px] font-semibold uppercase tracking-[0.24em] text-slate-500">Focus</div>
             <h1 class="title-font page-headline text-slate-900 mt-2">Board</h1>
             <p class="text-sm text-slate-500 mt-2">
                 Triage sessions across tools into Active, Waiting, Snoozed and Done.
-                Keys: <kbd class="font-mono text-xs px-1.5 py-0.5 border border-slate-200 rounded">j</kbd>/<kbd class="font-mono text-xs px-1.5 py-0.5 border border-slate-200 rounded">k</kbd> select,
-                <kbd class="font-mono text-xs px-1.5 py-0.5 border border-slate-200 rounded">1</kbd> active,
-                <kbd class="font-mono text-xs px-1.5 py-0.5 border border-slate-200 rounded">2</kbd> waiting,
-                <kbd class="font-mono text-xs px-1.5 py-0.5 border border-slate-200 rounded">3</kbd> done,
-                <kbd class="font-mono text-xs px-1.5 py-0.5 border border-slate-200 rounded">0</kbd> clear,
-                <kbd class="font-mono text-xs px-1.5 py-0.5 border border-slate-200 rounded">/</kbd> filter.
+                Keys: <kbd class="font-mono text-xs px-2 py-1 border border-slate-200 rounded">j</kbd>/<kbd class="font-mono text-xs px-2 py-1 border border-slate-200 rounded">k</kbd> select,
+                <kbd class="font-mono text-xs px-2 py-1 border border-slate-200 rounded">1</kbd> active,
+                <kbd class="font-mono text-xs px-2 py-1 border border-slate-200 rounded">2</kbd> waiting,
+                <kbd class="font-mono text-xs px-2 py-1 border border-slate-200 rounded">3</kbd> done,
+                <kbd class="font-mono text-xs px-2 py-1 border border-slate-200 rounded">0</kbd> clear,
+                <kbd class="font-mono text-xs px-2 py-1 border border-slate-200 rounded">/</kbd> filter.
             </p>
         </div>
         <div class="flex items-center gap-2">
@@ -22,7 +22,7 @@
         </div>
     </div>
 
-    <div id="boardStatusMsg" role="status" aria-live="polite" class="text-xs text-slate-500 mb-4 min-h-[1rem]"></div>
+    <div id="boardStatusMsg" role="status" aria-live="polite" class="text-xs text-slate-500 mb-4"></div>
 
     <div class="space-y-6">
         {% for key, label in bucket_meta %}
@@ -38,14 +38,15 @@
             <div class="compact-list">
                 {% for s in items %}
                 {% set st = s.triage.status if s.triage else 'recent' %}
-                <article class="compact-row board-card" tabindex="0"
+                <article class="compact-row" tabindex="0"
+                         data-board-card="1"
                          data-session-id="{{ s.id }}"
                          data-status="{{ st }}"
                          data-search="{{ (s.display_title or s.title or s.id)|lower }} {{ (s.project or '')|lower }} {{ (s.tool or '')|lower }} {{ (s.triage.note if s.triage else '')|lower }}">
                     <div class="flex flex-wrap items-start justify-between gap-3">
                         <div class="min-w-0 flex-1">
                             <a href="/session/{{ s.id|urlpath }}?back={{ nav_back|urlpath }}"
-                               class="compact-title text-slate-900 hover:underline block truncate">
+                               class="compact-title text-slate-900 block truncate">
                                 {{ s.display_title or s.title or s.id[:16] }}
                             </a>
                             <div class="meta-line mt-1 flex flex-wrap items-center gap-2">
@@ -61,11 +62,11 @@
                             {% endif %}
                         </div>
                         <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Triage actions">
-                            <button type="button" class="tag-chip board-action cursor-pointer" data-triage-status="active">Now</button>
-                            <button type="button" class="tag-chip board-action cursor-pointer" data-triage-status="waiting">Waiting</button>
-                            <button type="button" class="tag-chip board-action cursor-pointer" data-triage-status="done">Done</button>
+                            <button type="button" class="tag-chip cursor-pointer" data-board-action="1" data-triage-status="active">Now</button>
+                            <button type="button" class="tag-chip cursor-pointer" data-board-action="1" data-triage-status="waiting">Waiting</button>
+                            <button type="button" class="tag-chip cursor-pointer" data-board-action="1" data-triage-status="done">Done</button>
                             {% if st != 'recent' %}
-                            <button type="button" class="tag-chip board-action cursor-pointer" data-triage-status="clear">Reset</button>
+                            <button type="button" class="tag-chip cursor-pointer" data-board-action="1" data-triage-status="clear">Reset</button>
                             {% endif %}
                         </div>
                     </div>
@@ -82,7 +83,7 @@
 
 <script nonce="{{ nonce }}">
 (() => {
-    const cards = () => Array.from(document.querySelectorAll('.board-card')).filter(el => el.style.display !== 'none');
+    const cards = () => Array.from(document.querySelectorAll('[data-board-card]')).filter(el => el.style.display !== 'none');
     const msg = document.getElementById('boardStatusMsg');
     const filter = document.getElementById('boardFilter');
     let selectedIdx = 0;
@@ -117,9 +118,9 @@
     }
 
     document.addEventListener('click', (ev) => {
-        const btn = ev.target.closest('.board-action');
+        const btn = ev.target.closest('[data-board-action]');
         if (!btn) return;
-        const card = btn.closest('.board-card');
+        const card = btn.closest('[data-board-card]');
         if (!card) return;
         applyTriage(card.dataset.sessionId, btn.dataset.triageStatus);
     });
@@ -127,7 +128,7 @@
     if (filter) {
         filter.addEventListener('input', () => {
             const q = filter.value.trim().toLowerCase();
-            document.querySelectorAll('.board-card').forEach((card) => {
+            document.querySelectorAll('[data-board-card]').forEach((card) => {
                 const hay = card.dataset.search || '';
                 card.style.display = (!q || hay.includes(q)) ? '' : 'none';
             });
