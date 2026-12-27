@@ -67,7 +67,8 @@ class GeminiCliAdapter(NativeCliAdapter):
             raise AdapterOutputError(
                 self.PROVIDER, "gemini --output-format json has no 'response' text"
             )
-        stats = payload.get("stats") if isinstance(payload.get("stats"), dict) else {}
+        raw_stats = payload.get("stats")
+        stats: Dict[str, Any] = raw_stats if isinstance(raw_stats, dict) else {}
         return AdapterResult(
             content=content.strip(),
             model=self.request.model or "cli-default",

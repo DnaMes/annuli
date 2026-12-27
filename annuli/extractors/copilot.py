@@ -44,7 +44,7 @@ def _tool_outcome(data: Dict[str, Any]) -> Tuple[str, Optional[str], Dict[str, A
     """Output text, status and exit code of a ``tool.execution_complete`` event."""
     raw = data.get("result")
     result = raw if isinstance(raw, dict) else {}
-    texts = [raw if isinstance(raw, str) else ""]
+    texts: List[Any] = [raw if isinstance(raw, str) else ""]
     # text_result_for_llm: Copilot CLI 1.0.45 and older.
     texts += [result.get(k) for k in ("detailedContent", "content", "text_result_for_llm")]
     output = max((t for t in texts if isinstance(t, str)), key=len)

@@ -39,14 +39,23 @@ class ActionJobCancelledError(RuntimeError):
 def select_extractors(
     tool_filter: Optional[str] = None,
     extractors: Optional[Iterable[BaseExtractor]] = None,
+    *,
+    errors: Optional[list[dict]] = None,
 ) -> list[BaseExtractor]:
     """Return the available extractors, optionally filtered to one tool."""
     candidates = list(extractors) if extractors is not None else get_all_extractors()
-    return [
-        extractor
-        for extractor in candidates
-        if extractor.is_available() and (not tool_filter or extractor.tool.value == tool_filter)
-    ]
+    selected = []
+    for extractor in candidates:
+        if tool_filter and extractor.tool.value != tool_filter:
+            continue
+        try:
+            if extractor.is_available():
+                selected.append(extractor)
+        except Exception as exc:
+            logger.warning("Extractor %s availability check failed: %s", extractor.tool.value, exc)
+            if errors is not None:
+                errors.append({"extractor": extractor.tool.value, "error": str(exc)})
+    return selected
 
 
 def collect_sessions(
@@ -167,9 +176,7 @@ def build_index_if_missing(
     if index_path.exists():
         return
     sessions: list[UnifiedSession] = []
-    for extractor in get_all_extractors():
-        if not extractor.is_available():
-            continue
+    for extractor in select_extractors():
         try:
             for session in extractor.extract_sessions():
                 stamp_parser_version(extractor, session)
@@ -283,7 +290,8 @@ def build_search_index(
       extractor whose quality filter dropped sessions (#1e — no silent drops).
     Consumers distinguish the two by presence of the ``"error"`` key.
     """
-    selected = select_extractors(tool_filter)
+    errors: list[dict] = []
+    selected = select_extractors(tool_filter, errors=errors)
 
     existing_by_id: dict[str, dict] = {}
     if index_path.exists():
@@ -311,7 +319,6 @@ def build_search_index(
     # what lets warm incremental sync avoid holding every unchanged session in a
     # list to re-write its v2 message rows (#96/#103/#35).
     reused_ids: set[str] = set()
-    errors: list[dict] = []
     seen_ids: set[str] = set()
     title_generator = TitleGenerator(strategy=TitleStrategy.FAST)
     total = len(selected) or 1

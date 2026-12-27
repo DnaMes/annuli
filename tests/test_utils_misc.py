@@ -269,6 +269,7 @@ def test_get_current_project_uses_git(tmp_path):
         mock_run.return_value.stdout = str(tmp_path) + "\n"
         result = get_current_project(cwd=tmp_path)
     assert result == str(tmp_path)
+    assert mock_run.call_args.kwargs.get("timeout") == 5
 
 
 def test_get_current_project_falls_back_to_cwd(tmp_path):

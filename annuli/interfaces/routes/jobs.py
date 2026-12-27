@@ -298,8 +298,8 @@ def _reload_sessions_index(
         merged_by_id.values(), key=lambda row: row.get("created", ""), reverse=True
     )
 
-    by_tool = {}
-    by_project = {}
+    by_tool: dict[str, int] = {}
+    by_project: dict[str, int] = {}
     total_messages = 0
     for session in merged_sessions:
         tool = str(session.get("tool") or "")

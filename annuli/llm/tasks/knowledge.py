@@ -227,7 +227,7 @@ Format as JSON:
         return output_path
 
     def _group_by_topic(self, entries: List[KnowledgeEntry]) -> Dict[str, List[str]]:
-        topics = {}
+        topics: Dict[str, List[str]] = {}
         for entry in entries:
             topic_key = entry.topic.lower()[:50]
             if topic_key not in topics:
@@ -236,7 +236,7 @@ Format as JSON:
         return topics
 
     def _group_by_project(self, entries: List[KnowledgeEntry]) -> Dict[str, List[str]]:
-        projects = {}
+        projects: Dict[str, List[str]] = {}
         for entry in entries:
             project = entry.project or "Unknown"
             if project not in projects:
@@ -245,7 +245,7 @@ Format as JSON:
         return projects
 
     def _group_by_tool(self, entries: List[KnowledgeEntry]) -> Dict[str, List[str]]:
-        tools = {}
+        tools: Dict[str, List[str]] = {}
         for entry in entries:
             for tool in entry.tools_used:
                 if tool not in tools:

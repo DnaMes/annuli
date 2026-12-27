@@ -101,4 +101,6 @@ def is_supported_tool(tool: Optional[str]) -> bool:
 
 def to_session_switch_tool(tool: str) -> Optional[str]:
     normalized = normalize_tool_name(tool)
+    if not normalized:
+        return None
     return SESSION_SWITCH_ALIASES.get(normalized)

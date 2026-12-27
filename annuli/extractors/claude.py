@@ -303,7 +303,7 @@ class ClaudeCodeExtractor(BaseExtractor):
         parts = encoded[1:].split("-")
 
         # Try to reconstruct the path by testing which combinations exist
-        result_parts = []
+        result_parts: list[str] = []
         current = ""
         matched_any = False
 

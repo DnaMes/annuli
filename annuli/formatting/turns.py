@@ -517,7 +517,7 @@ def render_tool_call_line(call: Dict[str, Any]) -> List[str]:
 
 def render_canonical_tool_line(call: CanonicalToolCall) -> List[str]:
     """Markdown list line from a canonical envelope call."""
-    raw = {
+    raw: dict[str, object] = {
         "tool": call.name,
         "input": call.arguments or {},
         "output": call.output,
