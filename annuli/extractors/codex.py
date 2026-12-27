@@ -655,7 +655,7 @@ class CodexExtractor(BaseExtractor):
                             messages[last_assistant_idx].tokens = last_usage
                 else:
                     sub = payload.get("type") if isinstance(payload, dict) else ""
-                    if sub in _CANCELLED_EVENT_TYPES:
+                    if isinstance(payload, dict) and sub in _CANCELLED_EVENT_TYPES:
                         reason = payload.get("reason") or payload.get("message")
                         cancel_pending_calls(reason, timestamp)
                     record_unknown_event(

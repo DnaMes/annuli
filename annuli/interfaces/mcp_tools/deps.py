@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Callable, Optional
 
 from ...services import build_index_if_missing as _service_build_index_if_missing
@@ -46,7 +47,7 @@ class MCPToolDeps:
     load_sessions_for_tool: Callable[..., list]
     search_index: Callable[..., list]
     find_live_session: Callable[..., Optional[Any]]
-    index_path: object
+    index_path: Path
 
     # -- helpers (formerly closures inside create_server) -------------------
 
