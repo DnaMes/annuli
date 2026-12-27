@@ -692,9 +692,11 @@ def _snapshot_problems(archive: zipfile.ZipFile, manifest: PortableManifest) -> 
 
         evidence = _evidence_summary(snapshot)
         for key in ("source_revisions", "source_artifacts", "digest"):
-            expected = manifest.evidence.get(key)
-            if expected != evidence[key]:
-                problems.append(f"evidence {key} is {evidence[key]}, the manifest says {expected}")
+            expected_evidence = manifest.evidence.get(key)
+            if expected_evidence != evidence[key]:
+                problems.append(
+                    f"evidence {key} is {evidence[key]}, the manifest says {expected_evidence}"
+                )
         return problems
 
 
@@ -869,6 +871,8 @@ class _Merger:
                 """,
                 (next_seq[identity], int(row["id"])),
             )
+            if cursor.lastrowid is None:
+                raise RuntimeError("INSERT into source_revisions returned no lastrowid")
             self.revision_map[int(row["id"])] = int(cursor.lastrowid)
             self.report.revisions_added += 1
             self._origin(_namespace_of_identity(identity))["revisions"] += 1
@@ -1004,6 +1008,8 @@ class _Merger:
 
     def _session_parents(self) -> None:
         for store_id, bundle_parent in self._parent_refs:
+            if not bundle_parent:
+                continue
             mapped = self.session_map.get(bundle_parent)
             if mapped and mapped != bundle_parent:
                 self.conn.execute(
@@ -1165,6 +1171,8 @@ class _Merger:
                     "rejected" if row["status"] == "rejected" else "candidate",
                 ),
             )
+            if cursor.lastrowid is None:
+                raise RuntimeError("INSERT into memories returned no lastrowid")
             memory_id = int(cursor.lastrowid)
             self.memory_map[int(row["id"])] = memory_id
             self.report.memories_added += 1

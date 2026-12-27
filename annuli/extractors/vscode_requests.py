@@ -156,12 +156,12 @@ def _model_calls(request: Dict[str, Any], tools: List[Dict[str, Any]]) -> Dict[i
     found: Dict[int, dict] = {}
     for key, parts in parts_by_tool.items():
         for index, part in enumerate(parts):
-            record = by_id.get(str(part.get("toolCallId")))
+            matched: Optional[dict] = by_id.get(str(part.get("toolCallId")))
             # Older builds give the part an id of its own: pair by order, if nothing is missing.
-            if record is None and len(parts) == len(by_tool[key]):
-                record = by_tool[key][index]
-            if record is not None:
-                found[id(part)] = record
+            if matched is None and len(parts) == len(by_tool[key]):
+                matched = by_tool[key][index]
+            if matched is not None:
+                found[id(part)] = matched
     return found
 
 
@@ -214,7 +214,8 @@ def _tool_call(part: Dict[str, Any], model_call: Optional[dict]) -> Dict[str, An
             output = output or error
     elif confirmed is False or reason in _NOT_RUN:
         call.update(status="cancelled")
-        output = output or f"({_NOT_RUN.get(reason, 'denied')} by the user)"
+        label = _NOT_RUN.get(reason, "denied") if isinstance(reason, int) else "denied"
+        output = output or f"({label} by the user)"
     elif part.get("isComplete"):
         call.update(status="completed")
     call["output"] = output or None
@@ -224,7 +225,13 @@ def _tool_call(part: Dict[str, Any], model_call: Optional[dict]) -> Dict[str, An
         if exit_code and call["status"] == "completed":
             call.update(status="failed", is_error=True)
     started, ended = part.get("startedAt"), part.get("completedAt")
-    if epoch_ms(started) and epoch_ms(ended) and ended >= started:
+    if (
+        isinstance(started, (int, float))
+        and isinstance(ended, (int, float))
+        and epoch_ms(started)
+        and epoch_ms(ended)
+        and ended >= started
+    ):
         call["duration_ms"] = int(ended - started)
     return call
 

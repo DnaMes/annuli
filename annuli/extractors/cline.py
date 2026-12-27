@@ -674,7 +674,8 @@ class ClineFamilyExtractor(BaseExtractor):
                 position = match.end()
                 arguments = dict(_XML_PARAM_RE.findall(body))
                 if name in _XML_SPOKEN:
-                    text_parts.append(arguments.get(_XML_SPOKEN[name], body).strip())
+                    spoken = arguments.get(_XML_SPOKEN[name])
+                    text_parts.append((spoken if isinstance(spoken, str) else body).strip())
                     continue
                 xml_calls.append(uuid4().hex)
                 add_call(xml_calls[-1], name, arguments)
