@@ -5,6 +5,10 @@ The version is the single source of truth in `annuli/__init__.py`.
 
 ## [Unreleased]
 
+### Changed
+
+- New app icon: a set of annual rings, the outermost one still growing. The web UI favicon (`/static/annuli.svg`) and the README header use it; the old inline letter favicon is gone.
+
 ## [2.8.0] - 2026-12-28
 
 ### Added

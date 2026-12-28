@@ -100,7 +100,7 @@ include = ["annuli*"]
 
 [tool.setuptools.package-data]
 # Vendored web assets (Tailwind, highlight.js, tool icons) must ship in the wheel.
-"annuli.interfaces" = ["static/*.js", "static/*.css", "static/icons/*"]
+"annuli.interfaces" = ["static/*.js", "static/*.css", "static/*.svg", "static/icons/*"]
 # Jinja templates served by the web UI (FileSystemLoader resolves from the package).
 "annuli" = ["templates/*.html"]
 

@@ -1,5 +1,7 @@
 # Annuli
 
+<p align="center"><img src="docs/images/annuli-icon.png" alt="Annuli app icon" width="128"></p>
+
 <!-- mcp-name: io.github.DnaMes/annuli -->
 
 [![CI](https://github.com/DnaMes/annuli/actions/workflows/ci.yml/badge.svg)](https://github.com/DnaMes/annuli/actions/workflows/ci.yml)
@@ -382,6 +384,8 @@ with `pytest tests/`; lint and formatting go through `ruff`.
 
 MIT. See [LICENSE](LICENSE).
 Copyright (c) 2026 André Semek (erdlabs) and contributors.
+
+The app icon (`docs/images/annuli-icon.png`, `annuli/interfaces/static/annuli.svg`) is own-made for this project (erdlabs, 2026-12-28), drawn as vector shapes by the erdlabs `brand/app-icons/build.py`; it is under the MIT licence like the rest of the repository.
 
 The erdlabs logo (shown in `docs/images/social-preview.png`) is not covered by the MIT
 licence; it identifies the publisher and may not be reused for other projects. The tool
