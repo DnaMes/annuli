@@ -51,10 +51,10 @@ positional arguments:
     sync                Sync sessions for a tool
     run                 Run a tool and sync after it exits
     generate-titles     Generate readable titles for sessions
-    reindex             Rebuild index from all sources on disk (fixes missing
-                        sessions after sync)
+    reindex             Update the index from the sources and the exports on
+                        disk
     mv                  Move a project's export folders to its new path and
-                        reindex
+                        relink the index
     embed-messages      Populate optional per-message embedding vectors for
                         message search
     analyze             Generate AI-powered statistics and insights
@@ -94,7 +94,8 @@ The cloud opt-in can also be set with `ANNULI_ALLOW_CLOUD=1` (see [CONFIGURATION
 
 List the sessions found in the live tool directories, with optional filters.
 
-`annuli list` reads the tool source directories, not the archive index: when a
+`annuli list` shows what the tool source directories hold now. Sessions that did not
+change since the last export come from the index instead of being parsed again. When a
 session's source file is deleted (for example by the tool's retention setting),
 the session disappears from `annuli list`, but it stays in `annuli search`,
 `annuli stats` and the web UI, because those read the archive. With
@@ -970,30 +971,34 @@ Note: Titles use `--provider local` by default and stay on this machine. `gemini
 
 ## reindex
 
-Rebuild the index from every source on disk, which fixes sessions missing after a sync.
+Bring the index in line with the sources and the export files on disk. Only sources that
+changed since the last run are parsed; use `--full` to parse every source again when an
+entry looks wrong. Sessions whose source file is gone keep their entry, and entries that
+are missing from `index.json` but still in the SQLite store come back.
 
-Writes: `index.json` and the SQLite index under the output directory.
+Writes: new Markdown exports, `index.json` and the SQLite index under the output directory.
 
 Reindexing also warns (on stderr, without failing) about export folders whose
 recorded source path no longer exists — the leftovers of a project that was
 moved or deleted. Use `annuli mv` to rename those folders.
 
 ```text
-usage: annuli reindex [-h]
+usage: annuli reindex [-h] [--full]
 
 options:
   -h, --help  show this help message and exit
+  --full      Re-parse every source, even those unchanged since the last run
 ```
 
 ## mv
 
-Move a project's export folders after the repository moved on disk, then
-reindex. Both arguments accept the project path; `old_project` also accepts an
+Move a project's export folders after the repository moved on disk, and point the
+index at the new location. No source is parsed, so this takes seconds. Both arguments accept the project path; `old_project` also accepts an
 existing export folder key (the directory name under `projects/`). All
 `<old>--claude-worktrees-*` variants move too.
 
 Exits 1 without touching anything when the old key has no export folder, when
-the new key already exists, or when nothing could be moved.
+the new key already exists, or when a running sync holds the index.
 
 ```text
 usage: annuli mv [-h] old_project new_project

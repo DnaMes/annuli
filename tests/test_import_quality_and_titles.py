@@ -4,7 +4,6 @@ from pathlib import Path
 from annuli.core.models import Role, Tool, UnifiedMessage, UnifiedSession
 from annuli.exporters.index import IndexBuilder
 from annuli.extractors.base import BaseExtractor
-from annuli_cli import _is_low_value_index_entry
 
 
 class _DummyExtractor(BaseExtractor):
@@ -130,34 +129,6 @@ def test_min_user_prompts_invalid_override_falls_back(monkeypatch):
     monkeypatch.setattr(BaseExtractor, "MIN_USER_PROMPTS", 3, raising=True)
     extractor = _DummyExtractor()
     assert extractor.should_import_session(_thin_session()) is False
-
-
-def test_is_low_value_index_entry_flags_thin_sessions():
-    assert _is_low_value_index_entry({"id": "x", "prompts": 1, "messages": 2}) is True
-    assert (
-        _is_low_value_index_entry(
-            {
-                "id": "x",
-                "prompts": 2,
-                "messages": 3,
-                "prompt_outline": "ok",
-                "search_text": "small",
-            }
-        )
-        is True
-    )
-    assert (
-        _is_low_value_index_entry(
-            {
-                "id": "x",
-                "prompts": 3,
-                "messages": 6,
-                "prompt_outline": "real debugging session",
-                "search_text": "x" * 800,
-            }
-        )
-        is False
-    )
 
 
 def test_infer_title_drops_copilot_mode_preamble_titles():

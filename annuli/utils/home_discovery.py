@@ -38,6 +38,43 @@ def _scan_time_budget_seconds(default: float) -> float:
         return default
 
 
+_SKIP_DIRNAMES = {
+    ".cache",
+    ".git",
+    "node_modules",
+    "venv",
+    ".venv",
+    "Downloads",
+    "Library",
+    "dist",
+    "build",
+    "target",
+}
+
+
+@lru_cache(maxsize=8)
+def _home_directories(home: str, max_depth: int) -> tuple[str, ...]:
+    """Directories below ``home``, breadth first. Walked once for all markers."""
+    queue = deque([(home, 0)])
+    found: List[str] = []
+    node_limit = _scan_node_limit(25000)
+    deadline = time.monotonic() + _scan_time_budget_seconds(10.0)
+
+    while queue and len(found) < node_limit and time.monotonic() < deadline:
+        current, depth = queue.popleft()
+        found.append(current)
+        if depth >= max_depth:
+            continue
+        try:
+            with os.scandir(current) as entries:
+                for entry in entries:
+                    if entry.name not in _SKIP_DIRNAMES and entry.is_dir(follow_symlinks=False):
+                        queue.append((entry.path, depth + 1))
+        except OSError:
+            continue  # unreadable: skip instead of aborting the whole export
+    return tuple(found)
+
+
 @lru_cache(maxsize=64)
 def _discover_cached(home: str, marker: str, max_depth: int, max_hits: int) -> tuple[str, ...]:
     home_path = Path(home).expanduser()
@@ -45,71 +82,15 @@ def _discover_cached(home: str, marker: str, max_depth: int, max_hits: int) -> t
     if not marker_rel or not home_path.exists():
         return ()
 
-    skip_dirnames = {
-        ".cache",
-        ".git",
-        "node_modules",
-        "venv",
-        ".venv",
-        "Downloads",
-        "Library",
-        "dist",
-        "build",
-        "target",
-    }
-
     discovered: List[str] = []
-    queue = deque([(home_path, 0)])
-    seen: set[str] = set()
-    visited_nodes = 0
-    node_limit = _scan_node_limit(25000)
-    deadline = time.monotonic() + _scan_time_budget_seconds(10.0)
-
-    while queue and len(discovered) < max_hits:
-        if visited_nodes >= node_limit or time.monotonic() >= deadline:
-            break
-        current, depth = queue.popleft()
-        current_key = str(current)
-        if current_key in seen:
-            continue
-        seen.add(current_key)
-        visited_nodes += 1
-
-        candidate = current / marker_rel
-        try:
-            candidate_exists = candidate.exists()
-        except OSError:
-            candidate_exists = False
-        if candidate_exists:
-            try:
-                resolved = str(candidate.resolve())
-            except Exception:
-                resolved = str(candidate)
+    for directory in _home_directories(str(home_path), max_depth):
+        candidate = os.path.join(directory, marker_rel)
+        if os.path.exists(candidate):
+            resolved = os.path.realpath(candidate)
             if resolved not in discovered:
                 discovered.append(resolved)
                 if len(discovered) >= max_hits:
                     break
-
-        if depth >= max_depth:
-            continue
-
-        try:
-            entries = list(current.iterdir())
-        except OSError:
-            continue
-
-        for entry in entries:
-            try:
-                if not entry.is_dir() or entry.is_symlink():
-                    continue
-            except OSError:
-                # Listable but not searchable (mode r--): skip instead of
-                # aborting the whole export.
-                continue
-            if entry.name in skip_dirnames:
-                continue
-            queue.append((entry, depth + 1))
-
     return tuple(discovered)
 
 

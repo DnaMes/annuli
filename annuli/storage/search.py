@@ -14,9 +14,11 @@ Returns the ``[{"session": <dict>, "score": <float>}]`` shape the legacy
 
 from __future__ import annotations
 
+import json
 import math
 import os
 import sqlite3
+from bisect import bisect_left, bisect_right
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -499,55 +501,66 @@ def _evidence_from_message_fts(
     """Evidence from the maintained ``message_fts`` index (migration 29).
 
     Same tokenizer and expression as the throwaway path, so an excerpt still cannot claim a
-    match the session search would not accept. Matching rowids are walked in ascending order
-    (message ids grow with ``seq`` inside a session) and stop after ``per_session`` hits;
-    ``snippet()`` and the message text are fetched only for those, because computing them for
-    every match of a common term before sorting took seconds on a long session. The session's
-    id range keeps FTS5 from walking the whole archive and ``session_id`` guards against ids
-    that are not contiguous.
+    match the session search would not accept. FTS5 merges the whole doclist of a prefix term
+    for every MATCH, however narrow its rowid range, so the index is asked twice for all
+    sessions together, not twice per session: once for the matching rowids, once for the
+    excerpts of the chosen ones. Message ids grow with ``seq`` inside a session; its first
+    ``per_session`` matches are taken, and ``session_id`` guards against foreign ids in range.
     """
-    found: Dict[str, List[Dict[str, Any]]] = {}
     wanted = max(1, int(per_session))
+    matching = [
+        row[0]
+        for row in conn.execute(
+            "SELECT rowid FROM message_fts WHERE message_fts MATCH ? ORDER BY rowid", (fts_query,)
+        )
+    ]
+    chosen: Dict[str, List[sqlite3.Row]] = {}
     for session_id in ids:
-        bounds = conn.execute(
+        first, last = conn.execute(
             "SELECT MIN(id), MAX(id) FROM messages WHERE session_id = ?", (session_id,)
         ).fetchone()
-        if bounds is None or bounds[0] is None:
+        if first is None:
             continue
-        hits: List[Dict[str, Any]] = []
-        cursor = conn.execute(
-            "SELECT rowid FROM message_fts WHERE message_fts MATCH ? "
-            "AND rowid BETWEEN ? AND ? ORDER BY rowid",
-            (fts_query, bounds[0], bounds[1]),
-        )
-        try:
-            for (rowid,) in cursor:
-                message = conn.execute(
-                    "SELECT seq, role, content FROM messages WHERE id = ? AND session_id = ?",
-                    (rowid, session_id),
-                ).fetchone()
-                if message is None or (roles and message["role"] not in roles):
-                    continue
-                excerpt = conn.execute(
-                    "SELECT snippet(message_fts, 0, ?, ?, '…', 20) FROM message_fts "
-                    "WHERE message_fts MATCH ? AND rowid = ?",
-                    (SNIPPET_OPEN, SNIPPET_CLOSE, fts_query, rowid),
-                ).fetchone()[0]
-                hits.append(
-                    {
-                        "seq": int(message["seq"]),
-                        "role": message["role"],
-                        "excerpt": excerpt or "",
-                        "truncated": _excerpt_elided(excerpt or "", message["content"] or ""),
-                    }
-                )
-                if len(hits) >= wanted:
-                    break
-        finally:
-            cursor.close()
+        hits: List[sqlite3.Row] = []
+        for index in range(bisect_left(matching, first), bisect_right(matching, last)):
+            message = conn.execute(
+                "SELECT id, seq, role, content FROM messages WHERE id = ? AND session_id = ?",
+                (matching[index], session_id),
+            ).fetchone()
+            if message is None or (roles and message["role"] not in roles):
+                continue
+            hits.append(message)
+            if len(hits) >= wanted:
+                break
         if hits:
-            found[session_id] = sorted(hits, key=lambda hit: hit["seq"])
-    return found
+            chosen[session_id] = hits
+    # "+rowid" keeps this one pass over the matches; snippet() runs for the chosen rows only.
+    excerpts = dict(
+        conn.execute(
+            "SELECT rowid, snippet(message_fts, 0, ?, ?, '…', 20) FROM message_fts "
+            "WHERE message_fts MATCH ? AND +rowid IN (SELECT value FROM json_each(?))",
+            (
+                SNIPPET_OPEN,
+                SNIPPET_CLOSE,
+                fts_query,
+                json.dumps([message["id"] for hits in chosen.values() for message in hits]),
+            ),
+        ).fetchall()
+    )
+    return {
+        session_id: [
+            {
+                "seq": int(message["seq"]),
+                "role": message["role"],
+                "excerpt": excerpts.get(message["id"]) or "",
+                "truncated": _excerpt_elided(
+                    excerpts.get(message["id"]) or "", message["content"] or ""
+                ),
+            }
+            for message in sorted(hits, key=lambda message: message["seq"])
+        ]
+        for session_id, hits in chosen.items()
+    }
 
 
 def message_evidence_for_sessions(
