@@ -120,14 +120,24 @@ def test_link_survives_a_session_not_yet_synced(tmp_path):
 # ---------------------------------------------------------------------------
 
 
+def _renumber_messages(output_dir):
+    """A rebuild from nothing: the writer alone keeps the row ids of unchanged messages."""
+    conn = initialise(output_dir / "index_v2.sqlite")
+    try:
+        conn.execute("DELETE FROM messages")
+        conn.commit()
+    finally:
+        conn.close()
+    write_sessions(output_dir / "index_v2.sqlite", [_session()])
+
+
 def test_evidence_still_points_at_the_same_message_after_a_rebuild(tmp_path):
     output_dir = _archive(tmp_path)
     memory_id = _memory(output_dir)
     link_memory_to_session(output_dir, memory_id, "s-evidence", message_seq=1)
     old_rowid = _rowids(output_dir)[1]
 
-    # Force a real reindex: the writer deletes and re-inserts message rows.
-    write_sessions(output_dir / "index_v2.sqlite", [_session()])
+    _renumber_messages(output_dir)
     new_rowid = _rowids(output_dir)[1]
     assert new_rowid != old_rowid
 
@@ -142,7 +152,7 @@ def test_repair_repoints_the_legacy_rowid_after_a_rebuild(tmp_path):
     memory_id = _memory(output_dir)
     link_memory_to_session(output_dir, memory_id, "s-evidence", message_seq=1)
 
-    write_sessions(output_dir / "index_v2.sqlite", [_session()])
+    _renumber_messages(output_dir)
     conn = initialise(output_dir / "index_v2.sqlite")
     try:
         updated = repair_evidence_rowids(conn)

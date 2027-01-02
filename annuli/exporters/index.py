@@ -97,6 +97,18 @@ def is_low_quality_title(text: str) -> bool:
     return False
 
 
+def write_index_json(index_path: Path, index: Dict) -> None:
+    """Replace ``index.json`` atomically, so a SIGINT never leaves a partial file."""
+    from ..utils.paths import restrict_file
+
+    with tempfile.NamedTemporaryFile(
+        mode="w", encoding="utf-8", dir=index_path.parent, delete=False, suffix=".tmp"
+    ) as tmp:
+        json.dump(index, tmp, indent=2)
+    os.replace(tmp.name, index_path)
+    restrict_file(index_path)  # 0600 — index.json holds content
+
+
 class IndexBuilder:
     """Build search index for sessions."""
 
@@ -390,11 +402,13 @@ _CONTRACT_ENTRY_DEFAULTS: Dict[str, Any] = {
     "parser_version": 0,
 }
 
-_LEGACY_SESSION_INSERT = """
-    INSERT OR REPLACE INTO sessions (
-        id, tool, project, thread_id, title, created, updated,
-        messages, prompts, prompt_outline, export_path, search_text
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+_LEGACY_COLUMNS = (
+    "id, tool, project, thread_id, title, created, updated, "
+    "messages, prompts, prompt_outline, export_path, search_text"
+)
+_LEGACY_SESSION_INSERT = f"""
+    INSERT OR REPLACE INTO sessions ({_LEGACY_COLUMNS})
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 """
 
 _LEGACY_FTS_INSERT = """
@@ -651,13 +665,35 @@ class _MultiWriter:
         self._v2_add(lambda: self.v2.add_reused_full(session))
 
     def _replace_legacy_rows(self) -> None:
-        """Replace the whole legacy index with this build's rows. Called once, by finalize()."""
-        self.legacy_conn.execute("DELETE FROM sessions")
-        self.legacy_conn.execute("DELETE FROM sessions_fts")
-        if self._legacy_rows:
-            self.legacy_conn.executemany(_LEGACY_SESSION_INSERT, self._legacy_rows)
-        if self._legacy_fts_rows:
-            self.legacy_conn.executemany(_LEGACY_FTS_INSERT, self._legacy_fts_rows)
+        """Make the legacy index hold exactly this build's rows. Called once, by finalize().
+
+        Rows that did not change stay: an incremental run touches a few sessions, and
+        rewriting the full-text index of all of them cost more than parsing those few.
+        """
+        conn = self.legacy_conn
+        rows = {row[0]: row for row in self._legacy_rows}
+        fts_rows = {row[0]: row for row in self._legacy_fts_rows}
+        fts_rowids: Dict[str, List[int]] = {}
+        for rowid, session_id in conn.execute("SELECT rowid, id FROM sessions_fts"):
+            fts_rowids.setdefault(session_id, []).append(rowid)
+
+        unchanged = {
+            row[0]
+            for row in conn.execute(f"SELECT {_LEGACY_COLUMNS} FROM sessions")
+            if rows.get(row[0]) == row and len(fts_rowids.get(row[0], ())) == 1
+        }
+        stale = [(sid,) for (sid,) in conn.execute("SELECT id FROM sessions") if sid not in rows]
+        conn.executemany("DELETE FROM sessions WHERE id = ?", stale)
+        conn.executemany(
+            "DELETE FROM sessions_fts WHERE rowid = ?",
+            [(r,) for sid, ids in fts_rowids.items() if sid not in unchanged for r in ids],
+        )
+        conn.executemany(
+            _LEGACY_SESSION_INSERT, [row for sid, row in rows.items() if sid not in unchanged]
+        )
+        conn.executemany(
+            _LEGACY_FTS_INSERT, [row for sid, row in fts_rows.items() if sid not in unchanged]
+        )
 
     def finalize(self) -> None:
         # Seed reused entries now (after any refresh stream + reused_session
@@ -667,23 +703,13 @@ class _MultiWriter:
 
         # Legacy JSON index — stats from the accumulated light dicts, then atomic
         # write (tmp + os.replace) so a SIGINT never leaves a partial index.json.
-        from ..utils.paths import restrict_file, secure_dir
+        from ..utils.paths import secure_dir
 
         self.index["stats"] = self.builder._compute_stats_from_entries(self.index["sessions"])
         self.index["search_index"] = self.keyword_index
 
         secure_dir(self.builder.output_dir)  # 0700 — holds session transcripts (#41)
-        with tempfile.NamedTemporaryFile(
-            mode="w",
-            encoding="utf-8",
-            dir=self.builder.output_dir,
-            delete=False,
-            suffix=".tmp",
-        ) as tmp:
-            json.dump(self.index, tmp, indent=2)
-            tmp_path = tmp.name
-        os.replace(tmp_path, self.builder.index_path)
-        restrict_file(self.builder.index_path)  # 0600 — index.json holds content
+        write_index_json(self.builder.index_path, self.index)
 
         # Legacy sqlite — write all buffered rows (reused-first) + commit.
         self._replace_legacy_rows()

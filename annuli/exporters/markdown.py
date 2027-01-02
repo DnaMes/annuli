@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Optional
 
 from ..core.models import Role, UnifiedSession
 from ..formatting.turns import build_session_turns, render_turns_to_lines
@@ -11,9 +12,9 @@ class MarkdownExporter:
     def __init__(self, output_dir: Path):
         self.output_dir = output_dir
 
-    def _candidate_path(self, session: UnifiedSession) -> Path:
+    def _candidate_path(self, session: UnifiedSession, project_dir: Optional[str] = None) -> Path:
         """Return the output path for a session without writing anything."""
-        project_dir = project_to_dirname(session.project_path)
+        project_dir = project_dir or project_to_dirname(session.project_path)
         tool_dir = session.tool.value
         date_str = session.created_at.strftime("%Y-%m-%d")
         title_part = sanitize_filename(session.title or session.session_id[:8])
@@ -21,22 +22,16 @@ class MarkdownExporter:
         filename = f"{date_str}_{title_part}_{session_suffix}.md"
         return self.output_dir / "projects" / project_dir / tool_dir / filename
 
-    def export_session(self, session: UnifiedSession, force: bool = False) -> Path:
-        """Export a single session to Markdown. Skips if file is up-to-date."""
-        # Build output path
-        project_dir = project_to_dirname(session.project_path)
-        tool_dir = session.tool.value
+    def export_session(
+        self, session: UnifiedSession, force: bool = False, project_dir: Optional[str] = None
+    ) -> Path:
+        """Export a single session to Markdown. Skips if file is up-to-date.
 
-        output_path = self.output_dir / "projects" / project_dir / tool_dir
-        output_path.mkdir(parents=True, exist_ok=True)
-
-        # Generate filename
-        date_str = session.created_at.strftime("%Y-%m-%d")
-        title_part = sanitize_filename(session.title or session.session_id[:8])
-        session_suffix = sanitize_filename(session.session_id)[-12:]
-        filename = f"{date_str}_{title_part}_{session_suffix}.md"
-
-        file_path = output_path / filename
+        ``project_dir`` replaces the folder derived from the session's project path
+        (a project moved with ``annuli mv`` keeps its new folder).
+        """
+        file_path = self._candidate_path(session, project_dir)
+        file_path.parent.mkdir(parents=True, exist_ok=True)
 
         # Skip if file exists and session hasn't been updated since last export
         if not force and file_path.exists():

@@ -2,12 +2,14 @@
 
 A project that moved on disk kept its old folder under ``projects/`` forever,
 including the ``<key>--claude-worktrees-*`` variants. ``mv`` renames them and
-reindexes; ``reindex`` reports folders whose source path is gone.
+relinks the index (see ``test_index_incremental_equals_full.py``); ``reindex`` reports folders whose source path is gone.
 """
 
 from __future__ import annotations
 
+import sqlite3
 from argparse import Namespace
+from contextlib import contextmanager
 from pathlib import Path
 
 import annuli_cli
@@ -30,28 +32,19 @@ def _export_folder(root: Path, key: str, project: str, session_id: str) -> Path:
     return export
 
 
-class _UnavailableExtractor:
-    def is_available(self) -> bool:
-        return False
-
-
 def _stub_extractors(monkeypatch) -> None:
-    monkeypatch.setattr(annuli_cli, "OpenCodeExtractor", lambda **kwargs: _UnavailableExtractor())
-    monkeypatch.setattr(annuli_cli, "_get_extractors_for_tool", lambda tool: [])
+    monkeypatch.setattr(annuli_cli, "get_all_extractors", lambda: [])
 
 
-def test_mv_moves_folder_and_claude_worktree_variants(tmp_path, monkeypatch):
+def test_mv_moves_folder_and_claude_worktree_variants(tmp_path):
     _export_folder(tmp_path, "home-u-old", "/home/u/old", "s1")
     _export_folder(
         tmp_path, "home-u-old--claude-worktrees-feat", "/home/u/old/.claude/worktrees/feat", "s2"
     )
-    reindexed = []
-    monkeypatch.setattr(annuli_cli, "cmd_reindex", lambda args: reindexed.append(args))
 
     rc = annuli_cli.cmd_mv(_args(tmp_path, old_project="/home/u/old", new_project="/home/u/new"))
 
-    assert rc is None
-    assert reindexed, "mv must reindex after moving"
+    assert rc == 0
     assert (tmp_path / "projects" / "home-u-new" / "claude-code").is_dir()
     assert (tmp_path / "projects" / "home-u-new--claude-worktrees-feat" / "claude-code").is_dir()
     assert not (tmp_path / "projects" / "home-u-old").exists()
@@ -93,3 +86,18 @@ def test_reindex_warns_about_orphaned_project_key(tmp_path, monkeypatch, capsys)
     assert "no longer exists" in err
     assert "/home/u/gone" in err
     assert "home-u-alive" not in err
+
+
+def test_mv_moves_nothing_while_the_store_is_locked(tmp_path, monkeypatch, capsys):
+    _export_folder(tmp_path, "home-u-old", "/home/u/old", "s1")
+
+    def busy(*_args, **_kwargs):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(annuli_cli, "relinked_exports", contextmanager(busy))
+
+    rc = annuli_cli.cmd_mv(_args(tmp_path, old_project="/home/u/old", new_project="/home/u/new"))
+
+    assert rc == 1
+    assert "busy" in capsys.readouterr().err
+    assert (tmp_path / "projects" / "home-u-old").is_dir()

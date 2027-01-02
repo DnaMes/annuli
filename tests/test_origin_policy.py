@@ -804,16 +804,6 @@ def test_prune_never_touches_automated_sessions_unless_asked(store, capsys):
     assert "Found 4 sessions" in capsys.readouterr().out
 
 
-def test_single_tool_sync_merge_keeps_automated_entries_below_the_floor():
-    entries = [
-        {"id": "exec-low", "tool": "claude-code", "prompts": 1, "messages": 2, "origin": "exec"},
-        {"id": "plain-low", "tool": "claude-code", "prompts": 1, "messages": 2},
-    ]
-    merged = annuli_cli._merge_sessions_with_existing_index([], entries)
-    assert {s.session_id for s in merged} == {"exec-low"}
-    assert merged[0].origin == "exec"
-
-
 def test_cli_format_with_an_explicit_id_reaches_a_hidden_session(store, monkeypatch, capsys):
     provider = _RecordingProvider()
     monkeypatch.setattr(annuli.llm, "get_provider", lambda **kwargs: provider)
