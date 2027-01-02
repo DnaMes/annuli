@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import logging
+import sqlite3
 from pathlib import Path
 from typing import Callable, Iterable, Optional
 
@@ -19,7 +20,8 @@ from annuli.core.models import UnifiedSession
 from annuli.exporters.index import IndexBuilder, _stat_mtime_ns
 from annuli.extractors.base import BaseExtractor, stamp_parser_version
 from annuli.extractors.factory import get_all_extractors
-from annuli.services.discovery import record_discovery
+from annuli.services.discovery import read_rejected_sources, record_discovery
+from annuli.storage.reader import load_index_v2
 from annuli.storage.writer import v2_db_path
 from annuli.titles.generator import TitleGenerator, TitleStrategy
 
@@ -232,6 +234,38 @@ def _source_fingerprints(prior_entries: dict[str, dict]) -> tuple[dict[str, int]
     return mtimes, {path: versions[path] for path in mtimes}
 
 
+def load_prior_entries(index_path: Path) -> list[dict]:
+    """Every session an index rebuild must carry over: ``index.json`` plus the store.
+
+    The v2 store never loses a row, ``index.json`` did: rebuilds used to drop sessions
+    whose source was gone. Rows only the store knows come back here, without the
+    ``search_text``/``keywords`` that only a parse produces. Pruned and tombstoned ids
+    stay out. A missing or corrupt ``index.json`` yields the store's rows alone.
+    """
+    entries: list[dict] = []
+    try:
+        with open(index_path, "r", encoding="utf-8") as handle:
+            entries = [e for e in json.load(handle).get("sessions") or [] if e.get("id")]
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError, AttributeError) as exc:
+        logger.warning("Failed to read existing index for preservation merge: %s", exc)
+
+    output_dir = index_path.parent
+    if v2_db_path(output_dir).exists():
+        from annuli.services.index import load_deleted_session_ids
+
+        known = {str(e["id"]) for e in entries}
+        known |= load_deleted_session_ids(output_dir / "deleted_sessions.json")
+        try:
+            stored = load_index_v2(output_dir)["sessions"]
+        except (sqlite3.Error, OSError) as exc:
+            logger.warning("Failed to read the store for preservation merge: %s", exc)
+            stored = []
+        entries.extend(e for e in stored if str(e["id"]) not in known)
+    return entries
+
+
 def preserve_unobserved_index_entries(
     existing_by_id: dict[str, dict],
     observed_ids: set[str],
@@ -293,17 +327,13 @@ def build_search_index(
     errors: list[dict] = []
     selected = select_extractors(tool_filter, errors=errors)
 
-    existing_by_id: dict[str, dict] = {}
-    if index_path.exists():
-        try:
-            with open(index_path, "r", encoding="utf-8") as handle:
-                existing_payload = json.load(handle)
-            for entry in existing_payload.get("sessions", []) or []:
-                sid = str(entry.get("id") or "")
-                if sid:
-                    existing_by_id[sid] = entry
-        except (OSError, json.JSONDecodeError) as exc:
-            logger.warning("Failed to read existing index for preservation merge: %s", exc)
+    existing_by_id = {str(entry["id"]): entry for entry in load_prior_entries(index_path)}
+    # Without these a refreshed session would lose the link to its Markdown export.
+    export_paths = {
+        sid: entry["export_path"]
+        for sid, entry in existing_by_id.items()
+        if entry.get("export_path")
+    }
 
     reused_entries: list[dict] = []
     # Source fingerprints of what is already indexed: handed to the extractors so
@@ -313,6 +343,7 @@ def build_search_index(
     known_versions: dict[str, int] = {}
     if incremental and existing_by_id:
         known_mtimes, known_versions = _source_fingerprints(existing_by_id)
+    rejected = read_rejected_sources(output_dir) if incremental else {}
     # Ids of the reused (unchanged) sessions. They are yielded through the SAME
     # stream as refreshed sessions; build_index routes an id in this set to a
     # v2-only write (its JSON/legacy entry comes from reused_entries). This is
@@ -360,6 +391,7 @@ def build_search_index(
             extractor.skipped_sources = set()
             extractor.known_source_mtimes = known_mtimes if incremental else {}
             extractor.known_source_parser_versions = known_versions if incremental else {}
+            extractor.known_rejected_sources = rejected.get(extractor.tool.value, {})
             imported = 0
             try:
                 sess_count = 0
@@ -463,7 +495,7 @@ def build_search_index(
     # lets build_index read them post-drain without materialising sessions here.
     IndexBuilder(output_dir).build_index(
         session_stream(),
-        {},
+        export_paths,
         reused_entries=reused_entries,
         reused_ids=reused_ids,
     )

@@ -361,6 +361,13 @@ def _write_reused_entry(
     existing = conn.execute(
         "SELECT messages_synced, title FROM sessions WHERE id = ?", (session_id,)
     ).fetchone()
+    if existing and "search_text" not in entry:
+        # Came from this store (``load_prior_entries``): only the export can have moved.
+        conn.execute(
+            "UPDATE sessions SET export_path = ? WHERE id = ? AND export_path IS NOT ?",
+            (entry.get("export_path"), session_id, entry.get("export_path")),
+        )
+        return
     if existing and existing[0]:
         _refresh_complete_session(
             conn, entry, title, previous_title=existing[1] or "", fts_rows=fts_rows
@@ -402,6 +409,34 @@ def _write_reused_entry(
     )
 
 
+_MESSAGE_COLUMNS = (
+    "session_id, seq, role, content, timestamp, model, tokens_json, kind, parent_id, active, "
+    "tool_events_json, reasoning, native_id, content_blocks_json, tool_calls_json, status, "
+    "extensions_json, envelope_version"
+)
+
+
+def _replace_messages(
+    conn: sqlite3.Connection, session_id: str, rows: List[Tuple[Any, ...]]
+) -> None:
+    """Store ``rows`` as the session's messages, leaving the unchanged head in place.
+
+    Transcripts grow at the end. Rewriting a long one for every new message also rewrote
+    its full-text entries, the largest single cost of an incremental run.
+    """
+    same = 0
+    for stored in conn.execute(
+        f"SELECT {_MESSAGE_COLUMNS} FROM messages WHERE session_id = ? ORDER BY seq", (session_id,)
+    ):
+        if same == len(rows) or tuple(stored) != rows[same]:
+            break
+        same += 1
+    conn.execute("DELETE FROM messages WHERE session_id = ? AND seq >= ?", (session_id, same))
+    conn.executemany(
+        f"INSERT INTO messages ({_MESSAGE_COLUMNS}) VALUES ({', '.join('?' * 18)})", rows[same:]
+    )
+
+
 def _write_full_session(
     conn: sqlite3.Connection,
     session: UnifiedSession,
@@ -433,7 +468,6 @@ def _write_full_session(
         )
         session = replace(session, session_id=store_id)
     source_mtime_ns = _source_mtime_ns(session.source_path, session.source_mtime_ns)
-    conn.execute("DELETE FROM messages WHERE session_id = ?", (session.session_id,))
     conn.execute(
         _SESSION_INSERT,
         (
@@ -462,6 +496,7 @@ def _write_full_session(
     _write_contract_columns(conn, session)
 
     body_parts = [title]
+    rows: List[Tuple[Any, ...]] = []
     reasoning_budget = _MAX_SESSION_REASONING_CHARS
     for seq, message in enumerate(session.messages):
         content = _scrub(message.content or "")
@@ -469,15 +504,7 @@ def _write_full_session(
         reasoning_budget -= len(reasoning)
         role = getattr(message.role, "value", str(message.role))
         envelope = envelope_for(message)
-        conn.execute(
-            """
-            INSERT INTO messages (
-                session_id, seq, role, content, timestamp, model, tokens_json,
-                kind, parent_id, active, tool_events_json, reasoning,
-                native_id, content_blocks_json, tool_calls_json, status,
-                extensions_json, envelope_version
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
+        rows.append(
             (
                 session.session_id,
                 seq,
@@ -497,9 +524,10 @@ def _write_full_session(
                 envelope["status"],
                 envelope["extensions_json"],
                 ENVELOPE_VERSION,
-            ),
+            )
         )
         body_parts.append(content)
+    _replace_messages(conn, session.session_id, rows)
 
     # One FTS row per session: title + concatenated message bodies.
     fts_body = "\n".join(p for p in body_parts if p)

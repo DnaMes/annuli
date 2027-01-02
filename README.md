@@ -157,7 +157,7 @@ Annuli reads what the tools already store on disk; it never writes into them.
 | `annuli watch` | Poll for new sessions and export them as they appear |
 | `annuli check` | Report which tool extractors are available; `--deep` dry-runs them |
 | `annuli run` | Run a tool and sync its sessions after it exits |
-| `annuli reindex` | Rebuild the index from all sources on disk |
+| `annuli reindex` | Update the index from the sources on disk (`--full` parses everything again) |
 | `annuli-session` | Session manager: list, switch between tools, continue |
 | `annuli-web` | Serve the web UI on 127.0.0.1:5000 |
 | `annuli-mcp` | Stdio MCP server, JSON-RPC on stdin and stdout |
@@ -342,7 +342,7 @@ data in your tool directories is not touched.
 - Claude sessions are missing: older transcripts may have been pruned by the
   tool's retention setting before Annuli synced them.
 - A session is missing from `annuli list` but still found by `annuli search`:
-  `annuli list` reads the live tool directories, not the archive index, so a
+  `annuli list` shows what the live tool directories hold, so a
   session whose source file was deleted disappears from `annuli list` while it
   stays in `annuli search`, `annuli stats` and the web UI.
 - Search returns nothing: build the index first with `annuli export --all` or

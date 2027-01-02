@@ -94,6 +94,8 @@ class BaseExtractor(ABC):
     def _stamp_parser_version(self, sessions: Iterable[UnifiedSession]) -> Iterator[UnifiedSession]:
         for session in sessions:
             stamp_parser_version(self, session)
+            if session.source_mtime_ns is None:
+                session.source_mtime_ns = self._source_scan["mtimes"].get(str(session.source_path))
             self._sessions_yielded = getattr(self, "_sessions_yielded", 0) + 1
             yield session
 
@@ -175,6 +177,7 @@ class BaseExtractor(ABC):
     def _reset_discovery(self) -> None:
         self._discovery = dict.fromkeys(DISCOVERY_KEYS, 0)
         self._sessions_yielded = 0
+        self.__dict__.pop("_source_scan_state", None)
 
     def source_description(self) -> str:
         """Human-readable globs/paths this extractor reads (``~`` for the home directory)."""
@@ -192,16 +195,18 @@ class BaseExtractor(ABC):
         caller can reuse the prior index entry instead of a fresh parse.
         Extractors opt in by calling this before parsing a source file.
         """
+        try:
+            current = path.stat().st_mtime_ns
+        except OSError:
+            return False
+        # Taken before the parse: a write during the parse makes the next run read it again.
+        self._source_scan["mtimes"][str(path)] = current
         known = getattr(self, "known_source_mtimes", None)
         if not known:
             return False
         recorded = known.get(str(path))
         if recorded is None:
-            return False
-        try:
-            current = path.stat().st_mtime_ns
-        except OSError:
-            return False
+            return self._rejected_before(path, current)
         if current != recorded:
             return False
         # Invariant: ``known_source_parser_versions[path]`` is the minimum
@@ -224,6 +229,40 @@ class BaseExtractor(ABC):
             self.skipped_sources = skipped
         skipped.add(str(path))
         return True
+
+    @property
+    def _source_scan(self) -> dict[str, dict]:
+        """This run's view of the sources: mtimes before the parse, rejections, imports."""
+        return self.__dict__.setdefault(
+            "_source_scan_state", {"mtimes": {}, "rejected": {}, "imported": {}}
+        )
+
+    def _rejected_before(self, path: Path, mtime_ns: int) -> bool:
+        """True when the quality filter already dropped this unchanged source.
+
+        Such a source never gets an index row, so without the record every run would
+        parse it again. ``known_rejected_sources`` maps path -> ``[mtime_ns, parser
+        version, thresholds, reason]``; any difference makes the source a candidate again.
+        """
+        entry = (getattr(self, "known_rejected_sources", None) or {}).get(str(path))
+        if not entry or entry[:3] != [mtime_ns, self.PARSER_VERSION, self._rejection_floor()]:
+            return False
+        self._source_scan["rejected"][str(path)] = entry[3]
+        self._record_skip(entry[3])
+        return True
+
+    def _rejection_floor(self) -> list[int]:
+        return list(self._effective_thresholds())
+
+    def rejected_sources(self) -> dict[str, list]:
+        """Sources of this run that gave no session, for ``known_rejected_sources``."""
+        scan = self._source_scan
+        floor = self._rejection_floor()
+        return {
+            path: [scan["mtimes"][path], self.PARSER_VERSION, floor, reason]
+            for path, reason in scan["rejected"].items()
+            if path in scan["mtimes"] and path not in scan["imported"]
+        }
 
     def addresses_session_id(self, session_id: str) -> bool:
         """Whether :meth:`find_session_by_id` maps ``session_id`` to exactly one file.
@@ -324,6 +363,11 @@ class BaseExtractor(ABC):
                 logger.warning("Ignoring invalid ANNULI_MIN_USER_PROMPTS=%r", override)
         return (min_messages, min_content, min_prompts)
 
+    def _reject(self, session: UnifiedSession, reason: str) -> bool:
+        self._record_skip(reason)
+        self._source_scan["rejected"][str(session.source_path)] = reason
+        return False
+
     def _floor_prompt_count(self, session: UnifiedSession) -> int:
         """User prompts counted against the import floor."""
         return session.user_prompt_count
@@ -355,8 +399,7 @@ class BaseExtractor(ABC):
             if session.origin in AUTOMATED_ORIGINS and self.AUTOMATED_BYPASSES_PROMPT_FLOOR:
                 bypassed = True
             else:
-                self._record_skip("too_few_user_prompts")
-                return False
+                return self._reject(session, "too_few_user_prompts")
 
         # Always import if enough messages; short sessions need enough content.
         if message_count >= min_messages or (
@@ -365,6 +408,6 @@ class BaseExtractor(ABC):
             if bypassed:
                 # Counted only for a session that is actually imported.
                 self._count("automated_kept")
+            self._source_scan["imported"][str(session.source_path)] = True
             return True
-        self._record_skip("too_little_content")
-        return False
+        return self._reject(session, "too_little_content")
