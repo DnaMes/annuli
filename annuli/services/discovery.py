@@ -20,6 +20,7 @@ from annuli.storage.writer import v2_db_path
 logger = logging.getLogger(__name__)
 
 KEY_PREFIX = "discovery:"
+REJECTED_PREFIX = "rejected_sources:"
 
 
 def discovery_snapshot(extractor: BaseExtractor) -> dict[str, Any]:
@@ -53,13 +54,16 @@ def last_run_short_session_line(output_dir: Path, tool: str = "") -> str:
 
 
 def record_discovery(output_dir: Path, extractors: Iterable[BaseExtractor]) -> None:
-    """Write each extractor's counters to ``store_meta``; never raises, never creates the DB."""
+    """Write each extractor's counters and rejected sources to ``store_meta``; never raises, never creates the DB."""
     try:
         db = v2_db_path(output_dir)
         if not db.exists():
             return
         rows = [
             (f"{KEY_PREFIX}{extractor.tool.value}", json.dumps(discovery_snapshot(extractor)))
+            for extractor in extractors
+        ] + [
+            (f"{REJECTED_PREFIX}{extractor.tool.value}", json.dumps(extractor.rejected_sources()))
             for extractor in extractors
         ]
         conn = sqlite3.connect(str(db), timeout=5)
@@ -78,6 +82,15 @@ def record_discovery(output_dir: Path, extractors: Iterable[BaseExtractor]) -> N
 
 def read_last_discovery(output_dir: Path) -> dict[str, dict[str, Any]]:
     """Last recorded run per tool value; ``{}`` when there is no store or no record."""
+    return _read_per_tool(output_dir, KEY_PREFIX)
+
+
+def read_rejected_sources(output_dir: Path) -> dict[str, dict[str, Any]]:
+    """Per tool value: the sources the last run dropped (``BaseExtractor.rejected_sources``)."""
+    return _read_per_tool(output_dir, REJECTED_PREFIX)
+
+
+def _read_per_tool(output_dir: Path, prefix: str) -> dict[str, dict[str, Any]]:
     db = v2_db_path(output_dir)
     if not db.exists():
         return {}
@@ -86,7 +99,7 @@ def read_last_discovery(output_dir: Path) -> dict[str, dict[str, Any]]:
         conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
         try:
             rows = conn.execute(
-                "SELECT key, value FROM store_meta WHERE key LIKE ?", (f"{KEY_PREFIX}%",)
+                "SELECT key, value FROM store_meta WHERE key LIKE ?", (f"{prefix}%",)
             ).fetchall()
         finally:
             conn.close()
@@ -98,5 +111,5 @@ def read_last_discovery(output_dir: Path) -> dict[str, dict[str, Any]]:
         except (TypeError, ValueError):
             continue
         if isinstance(data, dict):
-            result[str(key)[len(KEY_PREFIX) :]] = data
+            result[str(key)[len(prefix) :]] = data
     return result

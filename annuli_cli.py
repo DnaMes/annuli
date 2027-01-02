@@ -38,6 +38,7 @@ import sqlite3
 import subprocess
 import sys
 import time
+from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -51,12 +52,17 @@ from annuli.exporters.markdown import MarkdownExporter
 from annuli.exporters.redaction import REDACTED_EXPORT_MARKER, redact_session
 from annuli.extractors.base import stamp_parser_version
 from annuli.extractors.factory import get_all_extractors
-from annuli.extractors.opencode import OpenCodeExtractor
-from annuli.services.discovery import read_last_discovery, record_discovery, short_session_line
-from annuli.services.extraction import preserve_unobserved_index_entries
+from annuli.services.discovery import (
+    read_last_discovery,
+    read_rejected_sources,
+    record_discovery,
+    short_session_line,
+)
+from annuli.services.extraction import load_prior_entries, preserve_unobserved_index_entries
 from annuli.services.index import automated_hidden_line, filter_automated
 from annuli.services.summarize_cli import PROVIDER_CHOICES, default_model
 from annuli.storage.reader import load_ignored_session_ids_strict
+from annuli.storage.relink import relinked_exports
 from annuli.utils.console import make_console_safe
 from annuli.utils.datetime import make_naive, parse_duration
 from annuli.utils.git import get_git_info
@@ -153,72 +159,51 @@ def _index_entry_to_session(entry):
     )
 
 
-def _is_low_value_index_entry(entry):
-    raw_prompts = entry.get("prompts")
-    raw_messages = entry.get("messages")
-    if raw_prompts is None and raw_messages is None:
-        return False
-
-    prompt_count = entry.get("prompts", entry.get("messages", 0))
-    message_count = entry.get("messages", 0)
-    prompt_outline = (entry.get("prompt_outline") or "").strip()
-    search_text = (entry.get("search_text") or "").strip()
-
-    try:
-        prompt_count = int(prompt_count or 0)
-    except (TypeError, ValueError):
-        prompt_count = 0
-
-    try:
-        message_count = int(message_count or 0)
-    except (TypeError, ValueError):
-        message_count = 0
-
-    if prompt_count <= 1:
-        return True
-
-    if prompt_count <= 2 and message_count <= 3:
-        if len(prompt_outline) < 24 and len(search_text) < 200:
-            return True
-
-    return False
-
-
-def _merge_sessions_with_existing_index(all_sessions, existing_index_sessions):
-    merged_by_id = {session.session_id: session for session in all_sessions}
-    for entry in existing_index_sessions:
-        session_id = entry.get("id")
-        # Automated sessions are kept below the prompt floor on purpose.
-        if _is_low_value_index_entry(entry) and entry.get("origin") not in AUTOMATED_ORIGINS:
-            continue
-        if session_id and session_id not in merged_by_id:
-            merged_by_id[session_id] = _index_entry_to_session(entry)
-    return list(merged_by_id.values())
-
-
-def _load_existing_index_state(index_path: Path) -> tuple[dict[str, str], list[dict]]:
-    """Read the current index.json for merge-with-extracts rebuilds (#117).
-
-    Returns ``(export_paths, sessions)`` so callers can both keep previous
-    export paths and merge session metadata. A missing, empty, or corrupt
-    index yields empty values — callers then rebuild from scratch with the
-    freshly extracted sessions. Previously this block was copy-pasted four
-    times (cmd_export, cmd_sync twice, cmd_watch) and could drift.
-    """
-    export_paths: dict[str, str] = {}
-    sessions: list[dict] = []
-    if not index_path.exists():
-        return export_paths, sessions
-    try:
-        with open(index_path, "r", encoding="utf-8") as f:
-            existing_index = json.load(f)
-        for s in existing_index.get("sessions", []):
-            if s.get("export_path"):
-                export_paths[s.get("id")] = s.get("export_path")
-            sessions.append(s)
-    except (FileNotFoundError, json.JSONDecodeError, KeyError):
-        pass
+def _load_existing_index_state(index_path: Path) -> tuple[dict[str, Any], list[dict]]:
+    """Return ``(export_paths, sessions)`` of the current archive for a rebuild (#117)."""
+    sessions = load_prior_entries(index_path)
+    export_paths = {s["id"]: s["export_path"] for s in sessions if s.get("export_path")}
     return export_paths, sessions
+
+
+class _IncrementalRun:
+    """What is already indexed, handed to the extractors so unchanged sources stay closed."""
+
+    def __init__(self, output_dir: Path, prior_sessions: list[dict], enabled: bool = True):
+        self.known: dict[str, int] = {}
+        self.by_path: dict[str, list[dict]] = {}
+        self.versions: dict[str, int] = {}
+        self.rejected: dict[str, dict] = {}
+        if enabled:
+            self.known, self.by_path, self.versions = _incremental_baseline(
+                output_dir / "index.json", prior_sessions
+            )
+            self.rejected = read_rejected_sources(output_dir)
+
+    def prime(self, extractor) -> None:
+        extractor.known_source_mtimes = self.known
+        extractor.known_source_parser_versions = self.versions
+        extractor.known_rejected_sources = self.rejected.get(extractor.tool.value, {})
+        extractor.skipped_sources = set()
+
+
+def _current_sessions(output_dir: Path, extractors) -> Iterator[tuple[UnifiedSession, int]]:
+    """Every session the sources hold now, with its message count.
+
+    Unchanged ones come from the index: they are not parsed and carry no messages.
+    """
+    run = _IncrementalRun(output_dir, load_prior_entries(output_dir / "index.json"))
+    for extractor in extractors:
+        if not extractor.is_available():
+            continue
+        run.prime(extractor)
+        parsed = set()
+        for session in extractor.extract_sessions():
+            parsed.add(session.session_id)
+            yield session, session.message_count
+        for entry in _reusable_entries(extractor, run.by_path, set()).values():
+            if entry["id"] not in parsed:
+                yield _index_entry_to_session(entry), _as_int(entry.get("messages"))
 
 
 def cmd_list(args):
@@ -227,24 +212,19 @@ def cmd_list(args):
     sessions = []
     tool_filter = normalize_tool_name(args.tool) if args.tool else None
 
-    for extractor in extractors:
-        if tool_filter and extractor.tool.value != tool_filter:
+    if tool_filter:
+        extractors = [e for e in extractors if e.tool.value == tool_filter]
+    cutoff = datetime.now() - parse_duration(args.since) if args.since else None
+    output_dir = Path(getattr(args, "output_dir", None) or annuli_home()).expanduser()
+
+    message_counts: dict[str, int] = {}
+    for session, count in _current_sessions(output_dir, extractors):
+        message_counts[session.session_id] = count
+        if cutoff and make_naive(session.created_at) < cutoff:
             continue
-        if not extractor.is_available():
+        if args.project and session.project_path != args.project:
             continue
-
-        for session in extractor.extract_sessions():
-            # Filter by date
-            if args.since:
-                cutoff = datetime.now() - parse_duration(args.since)
-                if make_naive(session.created_at) < cutoff:
-                    continue
-
-            # Filter by project
-            if args.project and session.project_path != args.project:
-                continue
-
-            sessions.append(session)
+        sessions.append(session)
 
     if getattr(args, "tag", None):
         from annuli.storage import all_tags_by_session
@@ -281,7 +261,7 @@ def cmd_list(args):
                     "project": s.project_path,
                     "title": s.title,
                     "created": s.created_at.isoformat(),
-                    "messages": s.message_count,
+                    "messages": message_counts[s.session_id],
                 }
             )
         print(json.dumps(output, indent=2))
@@ -294,7 +274,7 @@ def cmd_list(args):
             title = s.title or s.project_path or s.session_id[:20]
             if len(title) > 40:
                 title = title[:37] + "..."
-            print(f"{s.tool.value:<15} {date_str:<12} {s.message_count:>8}  {title}")
+            print(f"{s.tool.value:<15} {date_str:<12} {message_counts[s.session_id]:>8}  {title}")
 
     # JSON mode keeps stdout to the array alone; the summary goes to stderr.
     info = sys.stderr if args.format == "json" else sys.stdout
@@ -424,8 +404,44 @@ def _print_skip_summary(extractors) -> None:
         print(line, file=sys.stderr)
 
 
-def cmd_export(args):
-    """Export sessions to Markdown."""
+def _moved_export_folder(session, prior_export) -> str | None:
+    """Folder key an existing export lives under, when ``annuli mv`` moved it there."""
+    path = Path(prior_export or "")
+    if len(path.parts) < 4 or path.parts[-4] != "projects" or not path.exists():
+        return None
+    folder = path.parts[-3]
+    return folder if folder != project_to_dirname(session.project_path) else None
+
+
+def _already_indexed(builder: IndexBuilder, prior: dict, session, source_skipped: bool) -> bool:
+    """Whether a parsed session says exactly what its index entry already says.
+
+    True for a second copy of an unchanged transcript (a moved project leaves one behind)
+    and for database tools, which are read on every run. Without the check two copies
+    replaced each other, and were written again, on every run.
+    """
+    same_source = (
+        session.source_mtime_ns is not None
+        and prior.get("source_mtime") == session.source_mtime_ns
+        and prior.get("source_path") == session.source_path
+    )
+    return (
+        (source_skipped or same_source)
+        and prior.get("updated") == session.last_updated.isoformat()
+        and prior.get("messages") == session.message_count
+        and _as_int(prior.get("parser_version")) >= session.parser_version
+        and prior.get("title")
+        == builder._infer_title(session, builder._extract_prompt_outline(session))
+        and Path(prior.get("export_path") or "").is_file()
+    )
+
+
+def cmd_export(args, export_paths: dict | None = None, finished: list | None = None):
+    """Export sessions to Markdown.
+
+    ``export_paths`` (id -> file found on disk) replaces recorded paths that no longer
+    exist. ``finished`` collects the extractors that ran, for their telemetry.
+    """
     output_dir = Path(args.output_dir).expanduser()
     redact_exports = bool(getattr(args, "redact", False))
 
@@ -456,27 +472,27 @@ def cmd_export(args):
     # the index builder sees every fresh path without a second pass.
     index_path = output_dir / "index.json"
     merged_paths, prior_sessions = _load_existing_index_state(index_path)
+    for entry in prior_sessions if export_paths else ():
+        recorded, found = entry.get("export_path"), (export_paths or {}).get(entry["id"])
+        if found and not (recorded and Path(recorded).exists()):
+            merged_paths[entry["id"]] = entry["export_path"] = str(found)
     exported = 0
     total_redactions = 0
 
     # Incremental: a source file the last scan had already finished reading and
     # that has not changed since is not parsed again; its prior index entry is
-    # reused. Only valid for an unfiltered run, because a filtered run rebuilds
-    # the index from a separate full pass.
-    incremental = (
-        not getattr(args, "full", False)
-        and not tool_filter
-        and not args.project
-        and not redact_exports
-    )
-    known_mtimes, prior_by_path, known_versions = (
-        _incremental_baseline(index_path, prior_sessions) if incremental else ({}, {}, {})
-    )
+    # reused. A filtered run parses everything the filter matches.
+    session_filter = getattr(args, "session_id", None)
+    filtered_run = bool(tool_filter or args.project or session_filter)
+    incremental = not getattr(args, "full", False) and not filtered_run and not redact_exports
+    run = _IncrementalRun(output_dir, prior_sessions, enabled=incremental)
     ignored_ids = index_builder._load_ignored()
     reused_entries: list[dict] = []
-    finished_extractors: list = []
-    prior_by_id = {str(e["id"]): e for e in prior_sessions if e.get("id")}
-    filtered_run = bool(tool_filter or args.project)
+    finished_extractors: list = finished if finished is not None else []
+    prior_by_id = {str(e["id"]): e for e in prior_sessions}
+    # A filtered run refreshes what it matches and keeps the other prior entries. Only
+    # without a prior index does it read every tool, so that the index covers them all.
+    index_everything = filtered_run and not prior_by_id
 
     def _preserve_prior(seen_ids: set[str]) -> list[dict]:
         """Prior rows not seen this run; only ignored ids are left out."""
@@ -500,21 +516,18 @@ def cmd_export(args):
 
             print(f"Extracting from {extractor.tool.value}...")
 
-            extractor.known_source_mtimes = known_mtimes
-            extractor.known_source_parser_versions = known_versions
-            extractor.skipped_sources = set()
+            run.prime(extractor)
             skipped_by_id: dict[str, dict] = {}
             skipped_seen = -1
             # Ids a freshly parsed copy replaced; they never come back as reused.
             replaced_ids: set[str] = set()
+            unchanged: dict[str, dict] = {}
 
             def reusable_view() -> dict[str, dict]:
                 """Prior entries of the skipped sources, minus the replaced ids."""
                 return {
                     sid: entry
-                    for sid, entry in _reusable_entries(
-                        extractor, prior_by_path, ignored_ids
-                    ).items()
+                    for sid, entry in _reusable_entries(extractor, run.by_path, ignored_ids).items()
                     if sid not in replaced_ids
                 }
 
@@ -522,6 +535,8 @@ def cmd_export(args):
                 stamp_parser_version(extractor, session)
                 # Filter by project
                 if args.project and session.project_path != args.project:
+                    continue
+                if session_filter and session.session_id != session_filter:
                     continue
 
                 # A streaming extractor (codex) skips sources while it yields, so
@@ -536,6 +551,16 @@ def cmd_export(args):
                     # one wins, never both (the index id is unique).
                     if str(prior.get("updated") or "") > session.last_updated.isoformat():
                         continue
+                indexed = prior or prior_by_id.get(session.session_id)
+                if (
+                    incremental
+                    and indexed
+                    and _already_indexed(index_builder, indexed, session, prior is not None)
+                ):
+                    if session.session_id not in observed_ids:
+                        unchanged[session.session_id] = indexed
+                    continue
+                unchanged.pop(session.session_id, None)
                 replaced_ids.add(session.session_id)
                 skipped_by_id.pop(session.session_id, None)
                 observed_ids.add(session.session_id)
@@ -550,7 +575,8 @@ def cmd_export(args):
 
                 # Export to markdown (skips if file is already up-to-date)
                 try:
-                    candidate = exporter._candidate_path(export_target)
+                    moved_to = _moved_export_folder(session, merged_paths.get(session.session_id))
+                    candidate = exporter._candidate_path(export_target, moved_to)
                     was_current = (
                         not redact_exports
                         and candidate.exists()
@@ -562,7 +588,9 @@ def cmd_export(args):
                         int(old.get("parser_version") or 0) < session.parser_version
                     )
                     was_current = was_current and not reparsed
-                    path = exporter.export_session(export_target, force=redact_exports or reparsed)
+                    path = exporter.export_session(
+                        export_target, force=redact_exports or reparsed, project_dir=moved_to
+                    )
                     merged_paths[session.session_id] = path
                     if not was_current:
                         print(f"  Exported: {path}")
@@ -571,21 +599,19 @@ def cmd_export(args):
 
                 yield export_target
 
-            for entry in reusable_view().values():
-                sid = entry.get("id")
-                if sid:
-                    observed_ids.add(sid)
-                reused_entries.append(entry)
+            reusable = {**reusable_view(), **unchanged}
+            observed_ids.update(reusable)
+            reused_entries.extend(reusable.values())
             finished_extractors.append(extractor)
 
         # Sources deleted after the last export (retention cleanup) are never
         # skipped or re-yielded; keep their prior rows unless ignored.
-        # A filtered run preserves in all_sessions_stream instead (full view).
-        if not filtered_run:
+        # all_sessions_stream preserves for itself (full view).
+        if not index_everything:
             reused_entries.extend(_preserve_prior(observed_ids))
 
     def all_sessions_stream():
-        """Yield every session from every extractor for the unfiltered index."""
+        """Yield every session from every extractor for a first, filtered export."""
         seen_ids: set[str] = set()
         for extractor in get_all_extractors():
             if not extractor.is_available():
@@ -597,15 +623,11 @@ def cmd_export(args):
                 yield session
         # Runs after every session was seen; build_index reads reused_entries
         # only at finalize, so the rows added here are still written.
-        if filtered_run:
-            reused_entries.extend(_preserve_prior(seen_ids))
+        reused_entries.extend(_preserve_prior(seen_ids))
 
-    # Build index. Without a --tool/--project filter the export stream already
-    # covers the full set, so it feeds the index directly — re-running every
-    # extractor would double the I/O, CPU and memory on a full sync (1885
-    # sessions × 10 tools easily exhausts a 38 GiB box). With a filter the
-    # index must still cover all tools, so export first, then stream them all.
-    if not tool_filter and not args.project:
+    # Build index. The export stream feeds it directly: re-running every extractor would
+    # double the I/O, CPU and memory on a full sync.
+    if not index_everything:
         print("Exporting sessions and building index...")
         index_builder.build_index(export_stream(), merged_paths, reused_entries=reused_entries)
     else:
@@ -782,27 +804,9 @@ def cmd_prune(args):
     # every reader (load_ignored_session_ids) accepts.
     ignore_path.write_text(json.dumps(sorted(ignored), indent=2), encoding="utf-8")
 
-    extractors = get_all_extractors()
-    sessions = []
-    for extractor in extractors:
-        if not extractor.is_available():
-            continue
-        sessions.extend(extractor.extract_sessions())
-
-    export_paths = {}
-    for s in index.get("sessions", []):
-        if s.get("export_path") and s.get("id") not in ignored:
-            export_paths[s.get("id")] = s.get("export_path")
-
-    # Keep entries whose source is not extracted now (other offline sessions);
-    # only the ids in ``ignored`` leave the index.
-    prior_by_id = {str(s["id"]): s for s in index.get("sessions", []) if s.get("id")}
-    kept = preserve_unobserved_index_entries(
-        prior_by_id,
-        {s.session_id for s in sessions},
-        ignored_ids=ignored,
-    )
-    IndexBuilder(output_dir).build_index(sessions, export_paths, reused_entries=kept)
+    # Only the ids in ``ignored`` leave the index; nothing else changed, so nothing is parsed.
+    kept = [e for e in load_prior_entries(index_path) if e["id"] not in ignored]
+    IndexBuilder(output_dir).build_index([], {}, reused_entries=kept)
     print(f"Pruned {len(removed)} sessions and rebuilt index.")
     if skipped_paths:
         print(
@@ -811,24 +815,20 @@ def cmd_prune(args):
         )
 
 
-def cmd_reindex(args):
-    """Rebuild the index from all tool sources.
+def _mtime_or_zero(path: Path) -> float:
+    try:
+        return path.stat().st_mtime
+    except OSError:
+        return 0.0
 
-    Fixes the bug where build_index only indexes the current sync run.
-    Re-extracts from all available tools and rebuilds the full index.
+
+def cmd_reindex(args):
+    """Bring the index in line with the sources and the export files on disk.
+
+    Parses what changed since the last run; ``--full`` parses every source again.
+    Sessions whose source is gone keep their entry either way.
     """
     output_dir = Path(args.output_dir).expanduser()
-    all_tools = [
-        "opencode",
-        "claude-code",
-        "vscode",
-        "codex",
-        "cursor",
-        "gemini-cli",
-        "pi",
-    ]
-
-    all_sessions = []
     export_paths = {}
     projects_dir = output_dir / "projects"
     key_projects: dict[str, set[str]] = {}
@@ -837,7 +837,8 @@ def cmd_reindex(args):
     print("Scanning exported .md files...")
     import re as _re
 
-    for md_file in projects_dir.rglob("*.md"):
+    # Oldest first: of several exports of one session the newest wins.
+    for md_file in sorted(projects_dir.rglob("*.md"), key=_mtime_or_zero):
         try:
             with open(md_file, "r", encoding="utf-8", errors="replace") as f:
                 header = f.read(300)
@@ -861,30 +862,10 @@ def cmd_reindex(args):
                 file=sys.stderr,
             )
 
-    # Extract sessions from all tools (uses cache, fast for already-seen)
-    for tool_name in all_tools:
-        if tool_name == "opencode":
-            extractors = [OpenCodeExtractor(force_full=True)]
-        else:
-            extractors = _get_extractors_for_tool(tool_name)
-        for extractor in extractors:
-            if not extractor.is_available():
-                continue
-            try:
-                count_before = len(all_sessions)
-                for session in extractor.extract_sessions():
-                    all_sessions.append(session)
-                added = len(all_sessions) - count_before
-                if added:
-                    print(f"  {tool_name}: {added} sessions")
-            except Exception as e:
-                print(f"  Warning: {tool_name}: {e}", file=sys.stderr)
-
-    print(f"\nTotal: {len(all_sessions)} sessions loaded")
-    print("Rebuilding index...")
-    IndexBuilder(output_dir).build_index(all_sessions, export_paths)
-    print(f"Done. Index: {output_dir / 'index.json'}")
-    print(f"SQLite: {output_dir / 'index.sqlite'}")
+    export_args = argparse.Namespace(
+        output_dir=args.output_dir, tool=None, project=None, full=getattr(args, "full", False)
+    )
+    return cmd_export(export_args, export_paths)
 
 
 def _project_export_key(value: str, projects_dir: Path) -> str:
@@ -906,7 +887,7 @@ def _project_export_variants(projects_dir: Path, key: str) -> list[Path]:
 
 
 def cmd_mv(args):
-    """Move a project's export folders after its source path changed, then reindex."""
+    """Move a project's export folders after its source path changed and relink the index."""
     output_dir = Path(args.output_dir).expanduser()
     projects_dir = output_dir / "projects"
     old_key = _project_export_key(args.old_project, projects_dir)
@@ -920,7 +901,7 @@ def cmd_mv(args):
         return 1
     if old_key == new_key:
         print(f"Project key unchanged ({old_key!r}); nothing to move.")
-        return cmd_reindex(args)
+        return 0
 
     moves = []
     for source in sources:
@@ -929,11 +910,18 @@ def cmd_mv(args):
             print(f"Error: {destination} already exists. Nothing was moved.", file=sys.stderr)
             return 1
         moves.append((source, destination))
-    for source, destination in moves:
-        shutil.move(str(source), str(destination))
-        print(f"Moved {source.name} -> {destination.name}")
-    print(f"Moved {len(moves)} export folder(s) to {new_key!r}; reindexing...")
-    return cmd_reindex(args)
+    try:
+        with relinked_exports(
+            output_dir, {source.name: destination.name for source, destination in moves}
+        ) as relinked:
+            for source, destination in moves:
+                shutil.move(str(source), str(destination))
+                print(f"Moved {source.name} -> {destination.name}")
+    except sqlite3.OperationalError as exc:
+        print(f"Error: the index is busy, try again ({exc}).", file=sys.stderr)
+        return 1
+    print(f"Moved {len(moves)} export folder(s) to {new_key!r}, {relinked[0]} sessions relinked.")
+    return 0
 
 
 def _cloud_optin_error(args) -> int | None:
@@ -1514,72 +1502,10 @@ def cmd_format(args):
 def cmd_sync(args):
     """Sync sessions for a single tool into the export directory."""
     output_dir = Path(args.output_dir).expanduser()
-    exporter = MarkdownExporter(output_dir)
-    index_builder = IndexBuilder(output_dir)
-
-    extractors = _get_extractors_for_tool(args.tool)
-    sessions = []
-    export_paths = {}
-
-    for extractor in extractors:
-        if not extractor.is_available():
-            continue
-
-        print(f"Syncing from {extractor.tool.value}...")
-        for session in extractor.extract_sessions():
-            if args.project and session.project_path != args.project:
-                continue
-            if args.session_id and session.session_id != args.session_id:
-                continue
-
-            sessions.append(session)
-            try:
-                path = exporter.export_session(session)
-                export_paths[session.session_id] = path
-                print(f"  Exported: {path}")
-            except Exception as e:
-                print(f"  Error exporting {session.session_id}: {e}", file=sys.stderr)
-
-    print("\nBuilding index...")
-    all_sessions = []
-    built_extractors = []
-    for extractor in get_all_extractors():
-        if not extractor.is_available():
-            continue
-        built_extractors.append(extractor)
-        all_sessions.extend(extractor.extract_sessions())
-
-    existing_paths, existing_index_sessions = _load_existing_index_state(output_dir / "index.json")
-
-    merged_sessions = _merge_sessions_with_existing_index(all_sessions, existing_index_sessions)
-
-    merged_paths = {**existing_paths, **export_paths}
-
-    print("Ensuring export files for indexed sessions...")
-    created_exports = 0
-    for session in merged_sessions:
-        current = merged_paths.get(session.session_id)
-        if current and Path(str(current)).exists():
-            continue
-        if session.message_count == 0:
-            continue
-        try:
-            path = exporter.export_session(session)
-            merged_paths[session.session_id] = path
-            created_exports += 1
-        except Exception as e:
-            print(
-                f"  Warning: failed to export {session.session_id}: {e}",
-                file=sys.stderr,
-            )
-
-    if created_exports:
-        print(f"  Created {created_exports} missing exports")
-
-    index_builder.build_index(merged_sessions, merged_paths)
-    print(f"Index saved to: {index_builder.index_path}")
-    print(f"\nSynced {len(sessions)} sessions to {output_dir}")
-    _print_skip_summary(built_extractors)
+    built_extractors: list = []
+    rc = cmd_export(args, finished=built_extractors)
+    if rc:
+        return rc
     _record_source_health(output_dir, built_extractors)
     from annuli.services.extraction import capture_source_artifacts
 
@@ -2816,22 +2742,12 @@ def cmd_watch(args):
     from annuli.watcher import SessionWatcher
 
     output_dir = Path(args.output_dir).expanduser()
-    exporter = MarkdownExporter(output_dir)
-    index_builder = IndexBuilder(output_dir)
 
     print(f"Watching for new sessions (interval: {args.interval}s)")
     print("Press Ctrl+C to stop.\n")
 
-    # Track known session IDs
-    known_sessions = set()
-
-    # Initial scan
     extractors = get_all_extractors()
-    for extractor in extractors:
-        if not extractor.is_available():
-            continue
-        for session in extractor.extract_sessions():
-            known_sessions.add(session.session_id)
+    known_sessions = {s.session_id for s, _ in _current_sessions(output_dir, extractors)}
 
     print(f"Found {len(known_sessions)} existing sessions.\n")
 
@@ -2847,42 +2763,15 @@ def cmd_watch(args):
             for path in changed_paths:
                 print(f"Changed: {path}")
 
-            new_sessions = []
-            for extractor in extractors:
-                if not extractor.is_available():
-                    continue
-                for session in extractor.extract_sessions():
-                    if session.session_id not in known_sessions:
-                        new_sessions.append(session)
-                        known_sessions.add(session.session_id)
+            found = {s.session_id for s, _ in _current_sessions(output_dir, extractors)}
+            new_sessions = found - known_sessions
+            known_sessions |= found
 
             if new_sessions:
                 print(
                     f"\n[{datetime.now().strftime('%H:%M:%S')}] Found {len(new_sessions)} new session(s)"
                 )
-
-                export_paths = {}
-                for session in new_sessions:
-                    try:
-                        path = exporter.export_session(session)
-                        export_paths[session.session_id] = path
-                        print(
-                            f"  Exported: {session.tool.value} - {session.title or session.session_id[:8]}"
-                        )
-                    except Exception as e:
-                        print(f"  Error: {e}", file=sys.stderr)
-
-                # Update index
-                all_sessions = []
-                for extractor in extractors:
-                    if not extractor.is_available():
-                        continue
-                    all_sessions.extend(extractor.extract_sessions())
-
-                existing_paths, _ = _load_existing_index_state(output_dir / "index.json")
-
-                merged_paths = {**existing_paths, **export_paths}
-                index_builder.build_index(all_sessions, merged_paths)
+                cmd_export(argparse.Namespace(output_dir=args.output_dir, tool=None, project=None))
 
                 # Git commit if requested
                 if args.git:
@@ -3574,14 +3463,19 @@ Examples:
     )
     _add_automated_flag(titles_parser)
 
-    subparsers.add_parser(
+    reindex_parser = subparsers.add_parser(
         "reindex",
-        help="Rebuild index from all sources on disk (fixes missing sessions after sync)",
+        help="Update the index from the sources and the exports on disk",
+    )
+    reindex_parser.add_argument(
+        "--full",
+        action="store_true",
+        help="Re-parse every source, even those unchanged since the last run",
     )
 
     mv_parser = subparsers.add_parser(
         "mv",
-        help="Move a project's export folders to its new path and reindex",
+        help="Move a project's export folders to its new path and relink the index",
     )
     mv_parser.add_argument("old_project", help="Old project path (or existing export folder key)")
     mv_parser.add_argument("new_project", help="New project path")

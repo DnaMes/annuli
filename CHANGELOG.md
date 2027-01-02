@@ -8,6 +8,24 @@ The version is the single source of truth in `annuli/__init__.py`.
 ### Changed
 
 - New app icon: a set of annual rings, the outermost one still growing. The web UI favicon (`/static/annuli.svg`) and the README header use it; the old inline letter favicon is gone.
+- `annuli mv` relinks the index in seconds instead of parsing every source again.
+- `annuli reindex` parses only changed sources; `--full` parses all of them.
+- `annuli list`, `watch`, `prune` and `sync` no longer parse unchanged sources.
+- Index updates are faster: sessions below the prompt limit are parsed once instead of on every
+  run, unchanged rows of `index.sqlite` stay, and the home directory is scanned once for
+  all tools.
+- Search results with common words appear several times faster: the message excerpts of a result
+  page take two full-text queries instead of two per result.
+
+### Fixed
+
+- `reindex`, `mv`, `watch` and `sync` dropped sessions whose source file was gone from `index.json`
+  (and with them from `stats`, `digest`, `threads` and the analysis commands). They keep them now, and the
+  next export brings back entries that are still in the SQLite store.
+- `annuli sync` overwrote the stored messages of sessions whose source file was gone with an empty list.
+- `reindex` skipped tools it did not know by name, such as Hermes, Zed and Command Code.
+- A web sync lost the link from a changed session to its Markdown export.
+- A session that grew after `annuli mv` was exported to the old folder again.
 
 ## [2.8.0] - 2026-12-28
 
